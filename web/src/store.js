@@ -3,8 +3,9 @@ import { call } from './native.js';
 export const defaults = {
   theme: 'system', font: 'sans', size: 17, leading: 1.6, width: 'normal', wrap: false,
   webImages: 'ask', repair: true, awake: false, hideBars: true, rate: 1,
+  pitch: 1, voice: '', tabs: true, autosave: false, reopen: false, sort: 'name', day: 'light', dark: 'night',
 };
-export const lib = { v: 1, recents: [], favs: [], folders: [], allowed: [], settings: { ...defaults } };
+export const lib = { v: 1, recents: [], favs: [], folders: [], allowed: [], tabs: [], settings: { ...defaults } };
 
 let timer;
 export const saveNow = () => { clearTimeout(timer); timer = 0; return call('store.put', { key: 'library', value: JSON.stringify(lib) }); };
@@ -14,8 +15,9 @@ export async function load() {
   try {
     const raw = await call('store.get', { key: 'library' });
     if (raw) {
-      const saved = JSON.parse(raw);
-      Object.assign(lib, saved, { settings: { ...defaults, ...saved.settings } });
+      const { settings, ...rest } = JSON.parse(raw);
+      Object.assign(lib, rest);
+      Object.assign(lib.settings, settings); // same object, as other parts of the app hold on to it
     }
   } catch { /* a damaged file just means starting fresh */ }
 }

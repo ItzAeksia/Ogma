@@ -8,6 +8,8 @@ import { finder } from './find.js';
 import { splitHash, findLink, findWiki } from './paths.js';
 import { lookSheet, settingsSheet, applyLook } from './settings.js';
 import { speaker } from './speak.js';
+import { voiceSheet } from './voice.js';
+import { makeBackup, readBackup, restoreBackup } from './backup.js';
 
 const S = lib.settings;
 const app = document.querySelector('#app');
@@ -19,12 +21,13 @@ let editor = null;
 
 const root = h('article', { id: 'doc', class: 'page' });
 const find = finder(root);
-const talk = speaker(root, () => S.rate, (r) => { S.rate = r; save(); });
+const talk = speaker(root, () => ({ rate: S.rate, pitch: S.pitch, voice: S.voice }), (r) => { S.rate = r; save(); }, () => voices());
 
 const titleEl = h('div', { class: 'title' });
 const saveBtn = h('button', { class: 'save', type: 'button', onclick: () => saveDoc() }, 'Save');
+const tabStrip = h('div', { class: 'strip', role: 'tablist', 'aria-label': 'Open files' });
 const readerBar = h('header', { class: 'bar top' }, button('Back', 'back', () => leave()), titleEl, saveBtn,
-  button('Search in file', 'search', () => openFind()), button('More', 'more', () => moreSheet()));
+  button('Search in file', 'search', () => openFind()), button('More', 'more', () => moreSheet()), tabStrip);
 const findInput = h('input', { type: 'search', placeholder: 'Find in this file', 'aria-label': 'Find in this file', enterkeyhint: 'search' });
 const findCount = h('span', { class: 'count', 'aria-live': 'polite' });
 const findBar = h('div', { class: 'bar top find' }, button('Close search', 'close', () => closeFind()), findInput, findCount,
@@ -33,14 +36,17 @@ const modes = ['read', 'raw', 'edit'].map((m) => h('button', { type: 'button', r
 const dock = h('nav', { class: 'bar dock' },
   button('Contents', 'list', () => contentsSheet()), button('Look', 'type', () => lookSheet(onLook)),
   h('div', { class: 'modes', role: 'tablist', 'aria-label': 'View' }, modes),
-  button('Highlights and notes', 'marker', () => notesSheet()), button('Read aloud', 'listen', () => talk.toggle()));
+  button('Highlights and notes', 'marker', () => notesSheet()), button('Read aloud', 'listen', () => talk.toggle(state.doc.name)));
 const banner = h('div', { id: 'banner' });
 const meta = h('p', { class: 'doc-meta' });
 const stem = h('div', { id: 'stem', 'aria-hidden': 'true' });
+const bubble = h('span', { class: 'bubble' });
+const thumb = h('div', { id: 'thumb' }, bubble);
+const rail = h('div', { id: 'rail', 'aria-hidden': 'true' }, thumb);
 const editPane = h('div', { id: 'editor' });
 const tools = h('div', { class: 'bar edit-tools' });
 const selBar = h('div', { id: 'selbar', role: 'toolbar', 'aria-label': 'Highlight' });
-const readerEl = h('main', { id: 'reader', hidden: true }, readerBar, findBar, banner, meta, root, stem, editPane, tools, talk.bar, selBar, dock);
+const readerEl = h('main', { id: 'reader', hidden: true }, readerBar, findBar, banner, meta, root, stem, rail, editPane, tools, talk.bar, selBar, dock);
 const libraryEl = h('main', { id: 'library' });
 app.append(libraryEl, readerEl);
 
@@ -59,10 +65,18 @@ const isNew = (uri) => uri.startsWith('new|');
 const isZip = (name) => /\.zip$/i.test(name || '');
 export const dirty = (d = state.doc) => !!d && d.text !== d.saved;
 
-const openUri = guard(async (uri, { line, hash, from } = {}) => {
-  if (state.doc && !(await settle())) return;
+const openUri = guard(async (uri, { line, hash, from, same } = {}) => {
+  // Something already open in another tab is shown there, not opened twice.
+  if (from && S.tabs && tabOf(uri) && tabOf(uri) !== tab) from = null;
+  const stay = !!from || !!same;
+  if (state.doc && S.tabs && !stay) {
+    if (state.doc.uri === uri && state.screen === 'reader') { if (hash) jumpTo(hash, false); else if (line != null) { await reading(); scrollToLine(line, true); } return; }
+    await park();
+  } else if (state.doc && !(await settle())) return;
+  const held = S.tabs && !stay ? tabOf(uri) : null;
   let doc;
-  if (isNew(uri)) {
+  if (held?.doc) doc = held.doc;
+  else if (isNew(uri)) {
     const d = await getData('draft', uri);
     if (!d) { forget(uri); drawLibrary(); return toast('That note is no longer here.'); }
     doc = { uri, name: d.name, text: d.text, saved: '', writable: true, isNew: true };
@@ -94,9 +108,81 @@ const openUri = guard(async (uri, { line, hash, from } = {}) => {
       else return;
     }
   }
-  if (from) state.back.push(from); else state.back = [];
+  if (from) state.back.push(from); else if (!same) state.back = held?.back || [];
+  claimTab(doc, stay);
   await enter(doc, { line, hash });
+  if (held?.mode && held.mode !== 'read' && line == null && !hash) await setMode(held.mode, held.line);
 });
+
+/* ---------- tabs ---------- */
+
+const tabs = [];   // { uri, name, doc, mode, line, back }. doc is only kept while it has unsaved changes.
+let tab = null;    // the one on screen
+const tabOf = (uri) => tabs.find((t) => t.uri === uri);
+const keepTabs = () => { lib.tabs = tabs.map(({ uri, name }) => ({ uri, name })); save(); };
+
+function claimTab(doc, stay) {
+  if (!S.tabs) return;
+  const open = tabOf(doc.uri);
+  if (open) tab = open;
+  else if (stay && tab && tabs.includes(tab)) Object.assign(tab, { uri: doc.uri, name: doc.name });
+  else {
+    tab = { uri: doc.uri, name: doc.name };
+    tabs.push(tab);
+    if (tabs.length > 20) { const old = tabs.find((t) => t !== tab && !t.doc); if (old) tabs.splice(tabs.indexOf(old), 1); }
+  }
+  Object.assign(tab, { name: doc.name, doc: null });
+  keepTabs();
+}
+function dropTab(uri) {
+  const t = tabOf(uri);
+  if (!t) return;
+  tabs.splice(tabs.indexOf(t), 1);
+  if (tab === t) tab = null;
+  keepTabs();
+  drawTabs();
+}
+// Puts the current file to one side, just as it is.
+async function park() {
+  const d = state.doc;
+  if (!d) return;
+  rememberPlace();
+  talk.stop();
+  if (d.isNew && !d.text.trim()) { await putData('draft', d.uri, null); forget(d.uri); dropTab(d.uri); return; }
+  await keepDraft();
+  if (!tab) return;
+  Object.assign(tab, { name: d.name, doc: dirty(d) && !d.isNew ? d : null, mode: state.mode, line: editor?.topLine(), back: state.back });
+}
+function drawTabs() {
+  const many = S.tabs && tabs.length > 1;
+  readerEl.classList.toggle('tabbed', many);
+  if (!many) return tabStrip.replaceChildren();
+  tabStrip.replaceChildren(...tabs.map((t) => h('div', { class: `tab${t === tab ? ' on' : ''}` },
+    h('button', { type: 'button', role: 'tab', 'aria-selected': t === tab, onclick: () => t !== tab && openUri(t.uri) }, (t.doc || (t === tab && dirty() && !state.doc.isNew)) && h('i', { class: 'dot', title: 'Unsaved changes' }), t.name.replace(/\.(md|markdown)$/i, '')),
+    t === tab && button(`Close ${t.name}`, 'close', () => closeTab(t), 'quiet'))));
+  tabStrip.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+const closeTab = guard(async (t) => {
+  if (t !== tab && t.doc) await openUri(t.uri);
+  if (t === tab && state.doc) {
+    if (!(await settle())) return;
+    const i = tabs.indexOf(t);
+    state.doc = null;
+    state.back = [];
+    dropTab(t.uri);
+    const next = tabs[Math.min(i, tabs.length - 1)];
+    if (next) return openUri(next.uri);
+    return toLibrary();
+  }
+  dropTab(t.uri);
+});
+async function closeAll() {
+  for (const t of [...tabs]) if (!t.doc) tabs.splice(tabs.indexOf(t), 1);
+  tab = null;
+  keepTabs();
+  drawLibrary();
+  if (tabs.length) toast(`${tabs.length} tab${tabs.length > 1 ? 's have' : ' has'} unsaved changes, so ${tabs.length > 1 ? 'they were' : 'it was'} left open.`);
+}
 
 // A file opened on its own can later turn out to be in an added folder, which
 // gives it a new address. Its place, notes and drafts move with it.
@@ -105,6 +191,8 @@ async function renamed(from, to) {
   if (old && !lib.recents.some((r) => r.uri === to)) old.uri = to;
   else lib.recents = lib.recents.filter((r) => r.uri !== from);
   for (const f of lib.favs) if (f.uri === from) f.uri = to;
+  const open = tabOf(from);
+  if (open) { if (tabOf(to)) dropTab(from); else { open.uri = to; keepTabs(); } }
   lib.allowed = lib.allowed.map((u) => (u === from ? to : u));
   for (const kind of ['notes', 'draft']) {
     const data = await getData(kind, from);
@@ -121,6 +209,7 @@ async function enter(doc, { line, hash } = {}) {
   doc.where ||= whereOf(doc);
   state.doc = doc;
   state.once = false;
+  state.changed = null;
   state.notes = (await getData('notes', doc.uri)) || [];
   const rec = lib.recents.find((r) => r.uri === doc.uri);
   const place = rec?.place;
@@ -131,6 +220,7 @@ async function enter(doc, { line, hash } = {}) {
   closeFind();
   bars(true);
   setModeUi('read');
+  drawTabs();
   await redraw();
   if (hash) jumpTo(hash, false);
   else if (line != null) scrollToLine(line, true);
@@ -164,6 +254,7 @@ async function redraw(keep) {
   meta.textContent = s.words ? `${s.words.toLocaleString()} words · ${s.minutes} min read` : '';
   drawBanner(out.web);
   syncDirty();
+  talk.rebind();
   drawStem();
   if (spot) scrollToLine(spot.line, false, spot.off);
 }
@@ -177,7 +268,7 @@ function drawBanner(web) {
   if (state.changed) items.push(h('div', { class: 'notice hot' }, icon('info'), h('p', {}, 'Another app changed this file, and you have unsaved changes.'),
     h('div', {}, h('button', { class: 'chip', type: 'button', onclick: async () => { const n = state.changed; if (await ask('Load the new version?', 'Your unsaved changes will be lost.', [['Load it', true, 'danger'], ['Keep mine', null]])) { state.changed = null; adopt(n); } } }, 'Load theirs'),
       h('button', { class: 'chip', type: 'button', onclick: () => compareSheet(state.changed.text, state.doc.text, 'Their version', 'Your version') }, 'Compare'),
-      h('button', { class: 'chip', type: 'button', onclick: () => { state.changed = null; drawBanner(web); } }, 'Keep mine'))));
+      h('button', { class: 'chip', type: 'button', onclick: () => { Object.assign(state.doc, { hash: state.changed.hash }); state.changed = null; drawBanner(web); if (canAuto() && dirty()) saveDoc({ quiet: true }); } }, 'Keep mine'))));
   banner.replaceChildren(...items);
 }
 
@@ -214,8 +305,10 @@ function jumpTo(id, smooth = true) {
 
 function drawStem() {
   const total = document.documentElement.scrollHeight;
+  state.marks = [];
   const strokes = state.toc.length > 1 && state.toc.length < 160 ? state.toc.map((t) => {
     const el = root.querySelector(`#${CSS.escape(t.id)}`);
+    if (el) state.marks.push({ y: scrollY + el.getBoundingClientRect().top, text: t.text });
     return el ? h('i', { class: `l${Math.min(t.level, 4)}`, style: { top: `${((scrollY + el.getBoundingClientRect().top) / total) * 100}%` } }) : null;
   }) : [];
   stem.replaceChildren(h('div', { class: 'dim' }, strokes), h('div', { class: 'lit' }, strokes.map((s) => s?.cloneNode())));
@@ -226,6 +319,7 @@ function progress() {
   const max = maxScroll();
   const p = max ? Math.min(1, scrollY / max) : 1;
   stem.style.setProperty('--p', p);
+  rail.style.setProperty('--p', p);
   if (state.screen !== 'reader' || state.mode !== 'read' || !state.stats) return;
   const left = Math.ceil(state.stats.words * (1 - p) / 230);
   const small = titleEl.querySelector('small');
@@ -236,11 +330,13 @@ addEventListener('scroll', () => {
   if (state.screen !== 'reader' || state.mode !== 'read') return;
   const y = scrollY, d = y - lastY;
   if (Math.abs(d) > 6) {
-    if (S.hideBars && !readerEl.classList.contains('finding') && !talk.active()) bars(d < 0 || y < 80 || y > maxScroll() - 40);
+    if (dragging) { /* leave the bars alone while dragging */ }
+    else if (S.hideBars && !readerEl.classList.contains('finding') && !talk.active()) bars(d < 0 || y < 80 || y > maxScroll() - 40);
     else bars(true);
     lastY = y;
   }
   progress();
+  showThumb();
   clearTimeout(posTimer);
   posTimer = setTimeout(rememberPlace, 350);
 }, { passive: true });
@@ -252,6 +348,35 @@ function rememberPlace() {
   rec.p = maxScroll() ? Math.min(1, scrollY / maxScroll()) : 1;
   save();
 }
+// A handle for dragging through long files. It shows while scrolling.
+let dragging = null, thumbTimer, grabTimer;
+const grabBox = () => { const r = thumb.getBoundingClientRect(); call('ui.grab', { box: [r.left, r.top, innerWidth, r.bottom] }); };
+function showThumb() {
+  if (maxScroll() < innerHeight * 2) return;
+  readerEl.classList.add('sliding');
+  if (!dragging) { clearTimeout(grabTimer); grabTimer = setTimeout(grabBox, 120); }
+  clearTimeout(thumbTimer);
+  thumbTimer = setTimeout(hideThumb, 1600);
+}
+function hideThumb() { if (dragging) return; clearTimeout(grabTimer); readerEl.classList.remove('sliding'); call('ui.grab', {}); }
+thumb.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  thumb.setPointerCapture(e.pointerId);
+  dragging = { off: e.clientY - thumb.getBoundingClientRect().top };
+  readerEl.classList.add('dragging');
+  drag(e);
+});
+function drag(e) {
+  const r = rail.getBoundingClientRect();
+  const p = Math.min(1, Math.max(0, (e.clientY - dragging.off - r.top) / (r.height - thumb.offsetHeight)));
+  window.scrollTo({ top: p * maxScroll(), behavior: 'instant' });
+  const y = scrollY + topEdge() + 12;
+  let now = null;
+  for (const m of state.marks || []) { if (m.y > y) break; now = m; }
+  bubble.textContent = [now?.text, `${Math.round(p * 100)}%`].filter(Boolean).join(' · ');
+}
+thumb.addEventListener('pointermove', (e) => dragging && drag(e));
+for (const ev of ['pointerup', 'pointercancel']) thumb.addEventListener(ev, () => { dragging = null; readerEl.classList.remove('dragging'); showThumb(); });
 let sizeTimer;
 new ResizeObserver(() => { clearTimeout(sizeTimer); sizeTimer = setTimeout(() => state.screen === 'reader' && state.mode === 'read' && drawStem(), 200); }).observe(root);
 
@@ -298,7 +423,11 @@ function onEdit(changed) {
   updateTools();
   clearTimeout(draftTimer);
   draftTimer = setTimeout(keepDraft, 700);
+  clearTimeout(autoTimer);
+  if (canAuto()) autoTimer = setTimeout(() => { if (canAuto() && dirty()) saveDoc({ quiet: true, auto: true }); }, 1500);
 }
+let autoTimer;
+const canAuto = () => S.autosave && !!state.doc && state.doc.writable && !state.doc.isNew && !state.changed;
 async function keepDraft() {
   clearTimeout(draftTimer);
   const d = state.doc;
@@ -311,15 +440,21 @@ async function keepDraft() {
     if (rec) { rec.name = d.name; save(); }
   } else await putData('draft', d.uri, dirty(d) ? { name: d.name, text: d.text, at: Date.now() } : null);
 }
-const syncDirty = () => readerEl.classList.toggle('dirty', dirty() || !!state.doc?.isNew);
+let wasDirty = false;
+function syncDirty() {
+  const now = dirty() || !!state.doc?.isNew;
+  readerEl.classList.toggle('dirty', now);
+  readerEl.classList.toggle('auto', canAuto());
+  if (now !== wasDirty) { wasDirty = now; drawTabs(); }
+}
 
 const TOOLS = [['Undo', 'undo', 'undo'], ['Redo', 'redo', 'redo'], ['Heading', 'H', 'heading'], ['Bold', 'B', 'bold'], ['Italic', 'I', 'italic'], ['Strikethrough', 'S', 'strike'],
-  ['Bullet list', 'list', 'bullet'], ['Numbered list', '1.', 'number'], ['Checkbox', 'tick', 'task'], ['Quote', 'quote', 'quote'], ['Link', 'link', 'link'], ['Code', 'code', 'code'], ['Code block', '{ }', 'fence'], ['Table', 'table', 'table']];
+  ['Bullet list', 'list', 'bullet'], ['Numbered list', '1.', 'number'], ['Checkbox', 'tick', 'task'], ['Quote', 'quote', 'quote'], ['Link', 'link', 'link'], ['Code', 'code', 'code'], ['Code block', '{ }', 'fence'], ['Table', 'table', 'table'], ['Picture', 'image', 'picture']];
 function drawTools() {
   if (tools.childNodes.length) return updateTools();
   for (const [label, ico, fn] of TOOLS) {
     // Keep the keyboard open when a tool is tapped.
-    const b = h('button', { type: 'button', class: `icon-btn t-${fn}`, 'aria-label': label, title: label, onpointerdown: (e) => e.preventDefault(), onclick: () => editor?.[fn]() }, /^[a-z]{2,}/.test(ico) ? icon(ico) : h('span', {}, ico));
+    const b = h('button', { type: 'button', class: `icon-btn t-${fn}`, 'aria-label': label, title: label, onpointerdown: (e) => e.preventDefault(), onclick: () => (fn === 'picture' ? addPicture() : editor?.[fn]()) }, /^[a-z]{2,}/.test(ico) ? icon(ico) : h('span', {}, ico));
     tools.append(b);
   }
   updateTools();
@@ -334,13 +469,20 @@ function updateTools() {
 
 let saving = null;
 const saveDoc = (opts) => (saving ??= doSave(opts).finally(() => { saving = null; }));
-async function doSave({ quiet, force } = {}) {
+async function doSave({ quiet, force, auto } = {}) {
   const d = state.doc;
   if (!d) return false;
   const text = d.text;
   if (d.isNew || !d.writable) return saveCopy();
   try {
     const r = await call('doc.write', { uri: d.uri, text, charset: d.charset, hash: d.hash, force: !!force });
+    if (r.conflict && auto) {
+      // Never interrupt typing with a question. The next look at the page explains it.
+      state.changed = await call('doc.read', { uri: d.uri });
+      drawBanner(0);
+      toast('Another app changed this file, so saving is paused. Tap Read to choose which to keep.');
+      return false;
+    }
     if (r.conflict) {
       const pick = await ask('This file changed on your phone', 'Another app saved a different version since you opened it. Saving now would replace that version.',
         [['Save mine anyway', 'mine', 'danger'], ['Compare them first', 'compare', 'main'], ['Save mine as a copy', 'copy']]);
@@ -365,7 +507,12 @@ async function doSave({ quiet, force } = {}) {
 async function saveCopy() {
   const d = state.doc;
   try {
-    const made = await call('doc.create', { name: d.name || 'Untitled.md', text: d.text });
+    let where = 'pick';
+    if (d.isNew && lib.folders.length) where = await ask('Save where?', d.name, [...lib.folders.slice(0, 6).map((f) => [f.name, f]), ['Somewhere else', 'pick']]);
+    if (!where) return false;
+    const made = where === 'pick' ? await call('doc.create', { name: d.name || 'Untitled.md', text: d.text })
+      : await call('tree.create', { tree: where.tree, dir: '', name: d.name || 'Untitled.md', text: d.text });
+    if (where !== 'pick') delete state.files[where.tree];
     if (!made) return false;
     const old = d.uri;
     if (state.notes.length) { await putData('notes', made.uri, state.notes); }
@@ -373,6 +520,7 @@ async function saveCopy() {
     else await putData('draft', old, null);
     Object.assign(d, made, { saved: d.text, isNew: false, isCopy: false, zip: null, where: '' });
     d.where = whereOf(d);
+    if (tab && S.tabs) { if (tabOf(d.uri) && tabOf(d.uri) !== tab) dropTab(d.uri); Object.assign(tab, { uri: d.uri, name: d.name }); keepTabs(); drawTabs(); }
     touch(d, { words: stats(d.text).words });
     syncDirty();
     titleEl.querySelector('b').textContent = d.name;
@@ -405,19 +553,23 @@ async function leave() {
     if (state.mode !== 'read' && !state.doc.isNew) { await setMode('read'); return; }
     if (state.mode === 'edit' && state.doc.text.trim()) { await setMode('read'); return; }
     rememberPlace();
-    if (state.back.length) { const to = state.back.pop(); const rest = state.back; if (await settle()) { state.doc = null; await openUri(to.uri, { line: to.line }); state.back = rest; } else state.back.push(to); return; }
-    if (!(await settle())) return;
-    closeEditor();
-    talk.stop();
-    state.doc = null;
-    state.changed = null;
-    state.screen = 'library';
-    readerEl.hidden = true;
-    libraryEl.hidden = false;
-    root.replaceChildren();
-    window.scrollTo(0, 0);
-    drawLibrary();
+    if (state.back.length) { const to = state.back.pop(); const rest = state.back; if (await settle()) { state.doc = null; await openUri(to.uri, { line: to.line, same: true }); state.back = rest; } else state.back.push(to); return; }
+    if (S.tabs) await park(); else if (!(await settle())) return;
+    toLibrary();
   } finally { leaving = false; }
+}
+function toLibrary() {
+  closeEditor();
+  talk.stop();
+  state.doc = null;
+  state.changed = null;
+  state.screen = 'library';
+  readerEl.hidden = true;
+  libraryEl.hidden = false;
+  root.replaceChildren();
+  window.scrollTo(0, 0);
+  call('ui.grab', {});
+  drawLibrary();
 }
 
 /* ---------- live reload ---------- */
@@ -647,11 +799,13 @@ function moreSheet() {
     return [
       !d.isNew && r(fav ? 'Remove from favourites' : 'Add to favourites', 'star', () => toast(toggleFav(d) ? 'Added to favourites' : 'Removed from favourites')),
       r('Share or export', 'share', shareSheet),
+      d.tree && r('Rename', 'edit', () => renameFile(d)),
+      d.tree && r('Delete file', 'trash', () => deleteFile(d)),
       r('Compare with another file', 'compare', compareWith),
       r(d.isNew || !d.writable ? 'Save to a file' : 'Save a copy', 'save', saveCopy),
       d.isNew && r('Rename', 'edit', async () => { const n = await prompt('Rename', d.name); if (n?.trim()) { d.name = /\.\w+$/.test(n.trim()) ? n.trim() : `${n.trim()}.md`; d.named = true; titleEl.querySelector('b').textContent = d.name; keepDraft(); } }),
       r('About this file', 'info', aboutFile),
-      r('Settings', 'settings', () => settingsSheet({ info, onChange: onSetting, onLook })),
+      r('Settings', 'settings', () => settingsSheet({ info, onChange: onSetting, onLook, onVoice: () => voices(), onBackup: backUp, onRestore: restore })),
     ].filter(Boolean);
   });
 }
@@ -694,8 +848,7 @@ async function compareSheet(before, after, a, b) {
 }
 function aboutFile() {
   const d = state.doc, s = stats(d.text);
-  const kb = d.size > 1048576 ? `${(d.size / 1048576).toFixed(1)} MB` : d.size ? `${Math.max(1, Math.round(d.size / 1024))} KB` : null;
-  sheet('About this file', h('dl', { class: 'facts' }, [['Name', d.name], ['Folder', d.where], ['Words', s.words.toLocaleString()], ['Characters', s.chars.toLocaleString()], ['Lines', s.lines.toLocaleString()], ['Reading time', `${s.minutes} min`], ['Headings', state.toc.length], ['Size', kb], ['Changed', d.mtime ? new Date(d.mtime).toLocaleString() : null], ['Text encoding', d.charset], ['Can be edited in place', d.isNew ? null : d.writable ? 'Yes' : 'No, only as a copy']]
+  sheet('About this file', h('dl', { class: 'facts' }, [['Name', d.name], ['Folder', d.where], ['Words', s.words.toLocaleString()], ['Characters', s.chars.toLocaleString()], ['Lines', s.lines.toLocaleString()], ['Reading time', `${s.minutes} min`], ['Headings', state.toc.length], ['Size', kb(d.size)], ['Changed', d.mtime ? new Date(d.mtime).toLocaleString() : null], ['Text encoding', d.charset], ['Can be edited in place', d.isNew ? null : d.writable ? 'Yes' : 'No, only as a copy']]
     .filter(([, v]) => v != null && v !== '').map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
 }
 async function zipSheet(uri, name) {
@@ -711,10 +864,11 @@ const open = guard(async () => { const uri = await call('doc.pick', { zip: true 
 async function newNote(text = '') {
   const uri = `new|${Date.now().toString(36)}`;
   const doc = { uri, name: 'Untitled.md', text, saved: '', writable: true, isNew: true, where: 'Not saved to a file yet' };
-  if (state.doc && !(await settle())) return;
+  if (state.doc) { if (S.tabs) await park(); else if (!(await settle())) return; }
   state.back = [];
+  claimTab(doc);
   await enter(doc);
-  if (text) { await keepDraft(); titleEl.querySelector('b').textContent = doc.name; }
+  if (text) { await keepDraft(); titleEl.querySelector('b').textContent = doc.name; if (tab) { tab.name = doc.name; keepTabs(); drawTabs(); } }
 }
 const paste = guard(async () => { const t = await call('clip.get'); if (!t?.trim()) return toast('Your clipboard is empty.'); await newNote(t); });
 const addFolder = guard(async () => {
@@ -728,11 +882,11 @@ const addFolder = guard(async () => {
   else { const n = await call('doc.read', { uri: state.doc.uri }).catch(() => null); if (n?.tree) { state.doc.tree = n.tree; state.doc.rel = n.rel; redraw(true); } else toast(`Added ${f.name}`); }
 });
 
-function fileRow(f, { sub, onremove } = {}) {
+function fileRow(f, { sub, onremove, onmore } = {}) {
   const p = f.p || 0;
   return h('li', {}, h('button', { class: 'file', type: 'button', onclick: () => openUri(f.uri) },
     h('span', { class: 'ring', style: { '--p': p } }), h('span', { class: 'row-text' }, h('b', {}, f.name), h('small', {}, sub))),
-    onremove && button(`Remove ${f.name} from this list`, 'close', onremove, 'quiet'));
+    onremove && button(`Remove ${f.name} from this list`, 'close', onremove, 'quiet'), onmore && button(`Options for ${f.name}`, 'more', onmore, 'quiet'));
 }
 const empty = (title, text, ...actions) => h('div', { class: 'nothing' }, h('h2', {}, title), h('p', {}, text), actions);
 const crumbs = {};
@@ -740,12 +894,14 @@ const crumbs = {};
 function drawLibrary() {
   const last = lib.recents[0];
   const body = h('div', { class: 'lib-body' });
-  const tab = (id, label) => h('button', { type: 'button', role: 'tab', 'aria-selected': state.tab === id, onclick: () => { state.tab = id; drawLibrary(); } }, label);
+  const tab_ = (id, label) => h('button', { type: 'button', role: 'tab', 'aria-selected': state.tab === id, onclick: () => { state.tab = id; drawLibrary(); } }, label);
   libraryEl.replaceChildren(
-    h('header', { class: 'lib-head' }, mark(), h('h1', {}, 'Ogma'), button('Search your folders', 'search', searchAll), button('Settings', 'settings', () => settingsSheet({ info, onChange: onSetting, onLook }))),
+    h('header', { class: 'lib-head' }, mark(), h('h1', {}, 'Ogma'), button('Search your folders', 'search', searchAll), button('Settings', 'settings', () => settingsSheet({ info, onChange: onSetting, onLook, onVoice: () => voices(), onBackup: backUp, onRestore: restore }))),
     last ? h('button', { class: 'resume', type: 'button', onclick: () => openUri(last.uri), style: { '--p': last.p || 0 } }, h('small', {}, last.p > 0.97 ? 'Read again' : last.p > 0.02 ? 'Carry on reading' : 'Last opened'), h('b', {}, last.name.replace(/\.(md|markdown)$/i, '')),
       h('span', {}, [last.p > 0.02 && `${Math.round(last.p * 100)}%`, last.words && `${last.words.toLocaleString()} words`, ago(last.at)].filter(Boolean).join(' · ')), h('i', { class: 'track' })) : null || '',
-    h('div', { class: 'tabs', role: 'tablist' }, tab('recents', 'Recent'), tab('favs', 'Favourites'), tab('folders', 'Folders')),
+    S.tabs && tabs.length > 1 ? h('section', { class: 'open-now' }, h('div', { class: 'open-head' }, h('h2', {}, `${tabs.length} open tabs`), h('button', { type: 'button', class: 'text-btn', onclick: closeAll }, 'Close all')),
+      h('div', { class: 'chips' }, tabs.map((t) => h('button', { type: 'button', class: 'chip', onclick: () => openUri(t.uri) }, t.doc && h('i', { class: 'dot' }), h('span', {}, t.name.replace(/\.(md|markdown)$/i, '')))))) : '',
+    h('div', { class: 'tabs', role: 'tablist' }, tab_('recents', 'Recent'), tab_('favs', 'Favourites'), tab_('folders', 'Folders')),
     body,
     h('nav', { class: 'bar dock lib' }, h('button', { type: 'button', onclick: paste }, icon('paste'), 'Paste'), h('button', { type: 'button', class: 'main', onclick: open }, icon('open'), 'Open file'), h('button', { type: 'button', onclick: () => newNote() }, icon('plus'), 'New note')));
 
@@ -769,7 +925,7 @@ async function drawFolders(body) {
     const paintFolder = () => {
       const files = state.files[f.tree];
       const at = crumbs[f.tree] || '';
-      const head = h('div', { class: 'folder-head' }, icon('folder'), h('b', {}, f.name), button(`Refresh ${f.name}`, 'redo', () => { delete state.files[f.tree]; paintFolder(); fill(); }, 'quiet'),
+      const head = h('div', { class: 'folder-head' }, icon('folder'), h('b', {}, f.name), button(`New note in ${f.name}`, 'plus', () => newInFolder(f, at), 'quiet'), button('Sort files', 'sort', sortSheet, 'quiet'), button(`Refresh ${f.name}`, 'redo', () => { delete state.files[f.tree]; paintFolder(); fill(); }, 'quiet'),
         button(`Remove ${f.name}`, 'close', async () => { if (await ask('Remove this folder?', 'It only disappears from Ogma. Your files stay where they are.', [['Remove it', true, 'main'], ['Cancel', null]])) { lib.folders = lib.folders.filter((x) => x !== f); save(); call('tree.release', { tree: f.tree }).catch(() => {}); drawLibrary(); } }, 'quiet'));
       if (!files) { box.replaceChildren(head, h('p', { class: 'ask' }, 'Looking for files…')); return; }
       const inside = files.filter((x) => x.rel.startsWith(at));
@@ -780,15 +936,101 @@ async function drawFolders(body) {
       box.replaceChildren(head, h('ul', { class: 'files' },
         at && h('li', {}, h('button', { class: 'file', type: 'button', onclick: () => go(at.slice(0, at.slice(0, -1).lastIndexOf('/') + 1)) }, icon('back'), h('span', { class: 'row-text' }, h('b', {}, at.slice(0, -1)), h('small', {}, 'Go up')))),
         [...dirs].sort((a, b) => cmp(a[0], b[0])).map(([d, n]) => h('li', {}, h('button', { class: 'file', type: 'button', onclick: () => go(`${at}${d}/`) }, icon('folder'), h('span', { class: 'row-text' }, h('b', {}, d), h('small', {}, `${n} file${n > 1 ? 's' : ''}`))))),
-        here.sort((a, b) => cmp(a.name, b.name)).map((x) => fileRow({ ...x, p: lib.recents.find((r) => r.uri === x.uri)?.p }, { sub: x.mtime ? ago(x.mtime) : '' }))));
+        here.sort((a, b) => (S.sort === 'date' && b.mtime - a.mtime) || (S.sort === 'size' && b.size - a.size) || cmp(a.name, b.name)).map((x) => fileRow({ ...x, p: lib.recents.find((r) => r.uri === x.uri)?.p }, { sub: [x.mtime && ago(x.mtime), S.sort === 'size' && kb(x.size)].filter(Boolean).join(' · '), onmore: () => fileSheet(x) }))));
       if (!files.length) box.append(h('p', { class: 'ask' }, 'No Markdown or text files in here.'));
     };
-    const fill = async () => { try { state.files[f.tree] = await call('tree.list', { tree: f.tree }); paintFolder(); } catch (e) { box.replaceChildren(h('p', { class: 'ask' }, `${f.name}: ${friendly(e)}`), h('button', { class: 'btn', type: 'button', onclick: () => { lib.folders = lib.folders.filter((x) => x !== f); save(); drawLibrary(); } }, 'Remove folder')); } };
+    const fill = async () => { try { state.files[f.tree] = await call('tree.list', { tree: f.tree }); paintFolder(); } catch (e) { box.replaceChildren(h('p', { class: 'ask' }, `Ogma needs your permission to see “${f.name}” again.`), h('button', { class: 'btn main', type: 'button', onclick: () => regain(f) }, 'Allow access'), ' ', h('button', { class: 'btn', type: 'button', onclick: () => { lib.folders = lib.folders.filter((x) => x !== f); save(); drawLibrary(); } }, 'Remove folder')); } };
     paintFolder();
     if (!state.files[f.tree]) fill();
   }
   body.append(h('button', { class: 'btn', type: 'button', onclick: addFolder }, 'Add another folder'));
 }
+
+const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n ? `${Math.max(1, Math.round(n / 1024))} KB` : null);
+function sortSheet() {
+  sheet('Sort files', (close) => [['name', 'Name'], ['date', 'Newest first'], ['size', 'Largest first']].map(([v, label]) => row(label, S.sort === v ? 'check' : 'sort', () => { S.sort = v; save(); close(); drawLibrary(); })));
+}
+const cleanName = (n) => { const t = n.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, ''); return t && (/\.(md|markdown|mdown|mkdn?|mdx|rmd|qmd|txt)$/i.test(t) ? t : `${t}.md`); };
+const regain = guard(async (f) => {
+  const got = await call('tree.pick', { near: f.tree });
+  if (!got) return;
+  lib.folders = lib.folders.filter((x) => x.tree !== got.tree && x !== f);
+  lib.folders.push(got);
+  save();
+  drawLibrary();
+});
+const newInFolder = guard(async (f, dir) => {
+  const name = cleanName(await prompt('New note', '', { label: 'Create', placeholder: 'Name' }) || '');
+  if (!name) return;
+  if ((state.files[f.tree] || []).some((x) => x.rel.toLowerCase() === (dir + name).toLowerCase())) return toast('There’s already a file with that name here.');
+  const made = await call('tree.create', { tree: f.tree, dir, name, text: `# ${name.replace(/\.[^.]+$/, '')}\n\n` });
+  delete state.files[f.tree];
+  await openUri(made.uri);
+  if (state.doc?.uri === made.uri) await setMode('edit', 2);
+});
+function fileSheet(x) {
+  sheet(x.name, (close) => [['Open', 'file', () => openUri(x.uri)], [isFav(x.uri) ? 'Remove from favourites' : 'Add to favourites', 'star', () => toast(toggleFav(x) ? 'Added to favourites' : 'Removed from favourites')], ['Rename', 'edit', () => renameFile(x)], ['Delete file', 'trash', () => deleteFile(x)]].map(([label, ico, fn]) => row(label, ico, () => { close(); fn(); })));
+}
+const renameFile = guard(async (x) => {
+  const name = cleanName(await prompt('Rename', x.name, { label: 'Rename' }) || '');
+  if (!name || name === x.name) return;
+  const tree = x.tree || Object.keys(state.files).find((t) => state.files[t].some((f) => f.uri === x.uri));
+  const rel = x.rel.slice(0, x.rel.lastIndexOf('/') + 1) + name;
+  if ((state.files[tree] || []).some((f) => f.uri !== x.uri && f.rel.toLowerCase() === rel.toLowerCase())) return toast('There’s already a file with that name here.');
+  const made = await call('tree.rename', { uri: x.uri, name });
+  await renamed(x.uri, made.uri);
+  for (const f of [...lib.recents, ...lib.favs, ...tabs]) if (f.uri === made.uri) f.name = made.name;
+  const held = tabOf(made.uri)?.doc;
+  for (const d of [state.doc, held]) if (d && (d.uri === x.uri || d.uri === made.uri)) Object.assign(d, { uri: made.uri, name: made.name, rel: made.rel, mtime: made.mtime });
+  if (tree) delete state.files[tree];
+  keepTabs();
+  saveNow().then(() => call('widget.refresh'));
+  toast(`Renamed to ${made.name}`);
+  if (state.screen === 'library') drawLibrary(); else { titleEl.querySelector('b').textContent = state.doc.name; drawTabs(); }
+});
+const deleteFile = guard(async (x) => {
+  if (!(await ask('Delete this file?', `“${x.name}” will be deleted from your phone, along with its highlights in Ogma. This can’t be undone.`, [['Delete it', true, 'danger'], ['Keep it', null]]))) return;
+  const tree = x.tree || Object.keys(state.files).find((t) => state.files[t].some((f) => f.uri === x.uri));
+  await call('tree.delete', { uri: x.uri });
+  const showing = state.doc?.uri === x.uri;
+  if (showing) { clearTimeout(draftTimer); clearTimeout(autoTimer); state.doc = null; state.back = []; }
+  if (isFav(x.uri)) toggleFav(x);
+  forget(x.uri);
+  putData('notes', x.uri, null);
+  dropTab(x.uri);
+  if (tree) delete state.files[tree];
+  if (showing) toLibrary(); else drawLibrary();
+  toast(`Deleted ${x.name}`);
+});
+const addPicture = guard(async () => {
+  const d = state.doc;
+  if (!d.tree) return toast(d.isNew ? 'Save this note into one of your folders first, so the picture has somewhere to go.' : 'Add this file’s folder to Ogma first, so the picture has somewhere to go.', d.isNew ? { label: 'Save', run: () => saveDoc() } : { label: 'Add folder', run: addFolder });
+  const path = await call('tree.picture', { tree: d.tree, dir: d.rel.slice(0, d.rel.lastIndexOf('/') + 1) });
+  if (!path || state.doc !== d || !editor) return;
+  editor.insert(`![](${path.split('/').map((x) => encodeURIComponent(x).replace(/[()]/g, (c) => (c === '(' ? '%28' : '%29'))).join('/')})`, 2);
+});
+
+/* ---------- voice and backups ---------- */
+
+const voices = guard(() => voiceSheet(() => { save(); talk.tune(); }));
+const backUp = guard(async () => {
+  if (state.doc) await keepDraft();
+  await deliver('save', `Ogma backup ${new Date().toISOString().slice(0, 10)}.json`, await makeBackup());
+});
+const restore = guard(async () => {
+  const uri = await call('doc.pick', {});
+  if (!uri) return;
+  const file = await call('doc.read', { uri });
+  const b = readBackup(file.text || '');
+  const notes = Object.keys(b.data).filter((k) => k.startsWith('notes-')).length;
+  if (!(await ask('Restore this backup?', `Made ${b.made ? new Date(b.made).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : 'on an unknown date'}. It has ${b.favs.length} favourite${b.favs.length === 1 ? '' : 's'}, ${b.folders.length} folder${b.folders.length === 1 ? '' : 's'}, and highlights for ${notes} file${notes === 1 ? '' : 's'}. It’s added to what’s here, and its settings replace yours.`, [['Restore', true, 'main'], ['Cancel', null]]))) return;
+  await restoreBackup(b);
+  applyLook(info.dark);
+  call('ui.awake', { on: S.awake });
+  call('widget.refresh');
+  if (state.doc) { state.notes = (await getData('notes', state.doc.uri)) || []; if (state.mode === 'read') await redraw(true); } else drawLibrary();
+  toast('Backup restored. Open Folders to allow access to them again.');
+});
 
 let searchId = 0;
 function searchAll() {
@@ -820,6 +1062,14 @@ function onSetting(k) {
   save();
   if (k === 'awake') call('ui.awake', { on: S.awake });
   if (k === 'history') { drawLibrary(); return; }
+  if (k === 'reopen') return;
+  if (k === 'autosave') { syncDirty(); if (state.mode === 'edit') onEdit(true); return; }
+  if (k === 'tabs') {
+    if (S.tabs) { if (state.doc) claimTab(state.doc); } else { tabs.length = 0; tab = null; keepTabs(); } // unsaved text is still safe as drafts
+    drawTabs();
+    if (state.screen === 'library') drawLibrary();
+    return;
+  }
   if (state.screen === 'reader' && state.mode === 'read') { if (k === 'hideBars') bars(true); else redraw(true); }
 }
 on('back', () => {
@@ -838,7 +1088,7 @@ on('insets', (v) => { for (const k of ['top', 'bottom', 'left', 'right']) docume
 on('dark', (v) => { info.dark = v.on; applyLook(v.on); if (state.screen === 'reader' && state.mode === 'read') redraw(true); });
 on('launch', (v) => launch(v));
 on('speak', (v) => talk.event(v));
-on('pause', () => { talk.stop(); rememberPlace(); if (state.doc && (dirty() || state.doc.isNew)) keepDraft(); saveNow(); });
+on('pause', () => { rememberPlace(); if (state.doc && (dirty() || state.doc.isNew)) keepDraft(); saveNow(); });
 on('resume', () => poll());
 
 const launch = guard(async (v) => {
@@ -857,8 +1107,10 @@ const launch = guard(async (v) => {
   applyLook(info.dark);
   if (info.insets) window.Ogma.event('insets', info.insets);
   if (S.awake) call('ui.awake', { on: true });
-  drawLibrary();
   document.body.classList.add('ready');
+  if (S.tabs) tabs.push(...(lib.tabs || []).filter((t) => t?.uri && t?.name).map(({ uri, name }) => ({ uri, name })));
+  drawLibrary();
   call('app.ready');
-  await launch(info.launch);
+  if (info.launch) await launch(info.launch);
+  else if (S.reopen && lib.recents[0]) await openUri(lib.recents[0].uri);
 })().catch((e) => { document.body.classList.add('ready'); app.replaceChildren(h('p', { class: 'ask' }, `Ogma couldn’t start: ${e.message}`)); });

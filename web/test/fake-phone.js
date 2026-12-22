@@ -14,6 +14,7 @@
   const err = (code, message = code) => { throw { code, message }; };
   const blobs = {};
   window.__pick = null; window.__clip = '# Pasted reply\n\nSome **bold** text and $x^2$.\n'; window.__dark = true;
+  const tell = () => setTimeout(() => Ogma.event('speak', { type: 'at', session: __say.session, block: __say.block, playing: __say.playing }), 5);
   const api = {
     'app.info': () => ({ version: '1.0.0', dark: window.__dark, insets: { top: 32, bottom: 20, left: 0, right: 0 }, launch: window.__launch || null }),
     'app.ready': () => {}, 'store.get': ({ key }) => store[key] ?? null, 'store.put': ({ key, value }) => { store[key] = value; keep(); }, 'store.del': ({ key }) => { delete store[key]; keep(); },
@@ -33,8 +34,17 @@
     'tree.search': ({ id, query }) => { setTimeout(() => { for (const [uri, f] of Object.entries(F)) { if (f.tree !== 'T1' || !f.text) continue; const lines = f.text.split('\n').map((text, line) => ({ text, line })).filter((l) => l.text.toLowerCase().includes(query.toLowerCase())).slice(0, 5); if (lines.length) Ogma.event('hit', { id, uri, rel: f.rel, lines }); } Ogma.event('hits-done', { id }); }, 30); }, 'tree.cancel': () => {}, 'tree.release': () => {},
     'zip.list': () => [{ entry: 'a/one.md', name: 'one.md', text: true }, { entry: 'a/two.md', name: 'two.md', text: true }, { entry: 'pic.png', name: 'pic.png', text: false }],
     'net.allow': ({ on }) => { log.push(['net', on]); }, 'link.open': ({ url }) => { log.push(['link', url]); }, 'clip.get': () => window.__clip, 'clip.set': ({ text }) => { window.__clip = text; },
-    'ui.bars': () => {}, 'ui.awake': () => {}, 'tts.awake': () => {}, 'widget.refresh': () => {}, print: () => { log.push(['print']); },
-    'tts.speak': ({ session, items }) => { log.push(['speak', items.length]); setTimeout(() => Ogma.event('speak', { session, type: 'start', block: items[0].block }), 5); }, 'tts.stop': () => {},
+    'ui.bars': () => {}, 'ui.awake': () => {}, 'widget.refresh': () => {}, print: () => { log.push(['print']); },
+    'ui.grab': ({ box }) => { window.__grab = box; },
+    'store.personal': () => Object.fromEntries(Object.entries(store).filter(([k]) => /^(notes|draft)-/.test(k))),
+    'tree.create': ({ tree, dir, name, text }) => { const uri = 'tree/' + dir + name; F[uri] = { name, rel: dir + name, tree, text, mtime: Date.now() }; return api['doc.read']({ uri }); },
+    'tree.rename': ({ uri, name }) => { const f = F[uri]; delete F[uri]; const to = uri + '~' + name; F[to] = { ...f, name, rel: f.rel.slice(0, f.rel.lastIndexOf('/') + 1) + name }; return api['doc.read']({ uri: to }); },
+    'tree.delete': ({ uri }) => { delete F[uri]; log.push(['delete', uri]); },
+    'tree.picture': ({ dir }) => { log.push(['picture', dir]); return 'images/my cat (1).jpg'; },
+    'tts.start': (a) => { log.push(['speak', a]); window.__say = { ...a, playing: true, block: a.at }; tell(); }, 'tts.stop': () => {}, 'tts.tune': (a) => { log.push(['tune', a]); }, 'tts.hush': () => {},
+    'tts.pause': () => { __say.playing = false; tell(); }, 'tts.resume': () => { __say.playing = true; tell(); }, 'tts.move': ({ by }) => { __say.block += by; tell(); },
+    'tts.preview': (a) => { log.push(['preview', a]); },
+    'tts.voices': () => ({ lang: 'en-GB', usualOnline: false, voices: [{ id: 'gb-a', lang: 'en-GB', label: 'English (United Kingdom)' }, { id: 'gb-b', lang: 'en-GB', label: 'English (United Kingdom)' }, { id: 'gb-net', lang: 'en-GB', label: 'English (United Kingdom)', online: true }, { id: 'fr-a', lang: 'fr-FR', label: 'French (France)' }] }),
     'blob.open': () => { const id = 'b' + Object.keys(blobs).length; blobs[id] = []; return id; }, 'blob.add': ({ id, data }) => { blobs[id].push(data); }, 'blob.save': ({ id, name }) => { (window.__saved ||= []).push({ name, data: blobs[id] }); return true; }, 'blob.share': ({ id, name }) => { (window.__saved ||= []).push({ name, data: blobs[id], shared: true }); return true; },
   };
   window.OgmaNative = { call(id, method, args) { Promise.resolve().then(() => { if (!api[method]) err('nomethod', 'No method ' + method); return api[method](JSON.parse(args)); }).then((v) => Ogma.reply(id, true, v ?? null), (e) => { if (!e.code) console.error(e); Ogma.reply(id, false, { code: e.code, message: e.message }); }); } };

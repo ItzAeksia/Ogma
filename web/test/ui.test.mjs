@@ -298,7 +298,16 @@ test('reads aloud', async () => {
   await p.getByRole('button', { name: 'Read aloud' }).click();
   await p.waitForSelector('#doc .speaking');
   await shot(p, '13-speak');
+  const first = await p.textContent('#doc .speaking');
   await p.getByRole('button', { name: 'Next paragraph' }).click();
+  await p.waitForFunction((x) => document.querySelector('#doc .speaking')?.textContent !== x, first);
+  await p.getByRole('button', { name: 'Pause' }).click();
+  await p.getByRole('button', { name: 'Play', exact: true }).waitFor();
+  // Leaving the app doesn't stop it, and changing the look keeps its place.
+  await p.evaluate(() => { Ogma.event('pause', {}); Ogma.event('dark', { on: false }); });
+  await p.waitForTimeout(500);
+  assert.equal(await p.locator('.talking').count(), 1);
+  assert.equal(await p.locator('#doc .speaking').count(), 1);
   await back(p);
   assert.equal(await p.locator('.talking').count(), 0);
   assert.equal(await p.locator('#reader:not([hidden])').count(), 1);
@@ -333,7 +342,7 @@ test('themes and sheets', async () => {
   await shot(p, '14-light');
   await p.getByRole('button', { name: 'Look' }).click();
   await shot(p, '15-look');
-  await p.getByRole('radio', { name: 'Sepia' }).click(); await p.getByRole('radio', { name: 'Literata' }).click();
+  await p.getByRole('radio', { name: 'Sepia' }).first().click(); await p.getByRole('radio', { name: 'Literata' }).click();
   await back(p); await p.waitForTimeout(400); await shot(p, '16-sepia');
   await p.getByRole('button', { name: 'Contents' }).click(); await shot(p, '17-contents');
   await p.locator('.toc button', { hasText: 'Diagrams' }).click(); await p.waitForTimeout(800);
@@ -350,7 +359,7 @@ test('every theme applies its own colours', async () => {
   for (const name of ['Night', 'Light', 'AMOLED', 'Sepia', 'Phoenix', 'Poseidon', 'Persephone']) {
     await openDoc(p, 'tree/setup');
     await p.getByRole('button', { name: 'Look' }).click();
-    await p.getByRole('radio', { name, exact: true }).click();
+    await p.getByRole('radio', { name, exact: true }).first().click();
     seen.add(await p.evaluate(() => { const c = getComputedStyle(document.documentElement); return ['--bg', '--main', '--link'].map((k) => c.getPropertyValue(k)).join(); }));
     await back(p);
     await p.waitForTimeout(300);
@@ -364,12 +373,200 @@ test('themes can be changed from Settings with no file open', async () => {
   await p.waitForTimeout(400);
   await shot(p, '19-settings');
   await p.locator('.sheet .row', { hasText: 'Themes, fonts' }).click();
-  await p.getByRole('radio', { name: 'Poseidon' }).click();
+  await p.getByRole('radio', { name: 'Poseidon' }).first().click();
   assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'poseidon');
   await p.waitForTimeout(700);
   await p.reload(); await p.waitForSelector('body.ready');
   assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'poseidon');
   assert.deepEqual(p.errors, []);
+});
+
+test('choosing a voice', async () => {
+  const p = await start();
+  await openDoc(p);
+  await p.getByRole('button', { name: 'Read aloud' }).click();
+  await shot(p, '20-speak');
+  await p.getByRole('button', { name: 'Voice', exact: true }).click();
+  await p.getByRole('radio', { name: 'Voice 2' }).click();
+  await shot(p, '21-voices');
+  assert.deepEqual(await p.evaluate(() => [__log.filter((l) => l[0] === 'preview').at(-1)[1].voice, __log.filter((l) => l[0] === 'tune').at(-1)[1].voice]), ['gb-b', 'gb-b']);
+  assert.match(await p.getByRole('radio', { name: 'Voice 3' }).textContent(), /online/);
+  await p.getByLabel('Language').selectOption('fr-FR');
+  assert.equal(await p.locator('.voices li').count(), 2);
+  assert.deepEqual(p.errors, []);
+});
+
+test('tabs keep each file as it was', async () => {
+  const p = await start();
+  const name = () => p.textContent('.title b');
+  await openDoc(p, 'tree/setup'); await openDoc(p, 'tree/log');
+  await p.waitForFunction(() => document.querySelector('.title b').textContent === 'changelog.md');
+  assert.equal(await p.locator('.tab').count(), 2);
+  await p.click('[data-mode="edit"][role="tab"]');
+  await p.waitForSelector('.cm-content[contenteditable="true"]');
+  await p.keyboard.type('Half done ');
+  await p.evaluate(() => Ogma.event('launch', { uri: 'tree/readme' }));
+  await p.waitForFunction(() => document.querySelectorAll('.tab').length === 3);
+  await p.waitForFunction(() => document.querySelector('.title b').textContent === 'Welcome to Ogma.md');
+  await p.waitForTimeout(300);
+  await shot(p, '22-tabs');
+  assert.equal(await p.locator('.scrim').count(), 0, 'no questions when switching');
+  await p.locator('.tab', { hasText: 'changelog' }).getByRole('tab').click();
+  await p.waitForSelector('.cm-content[contenteditable="true"]');
+  assert.match(await p.textContent('.cm-content'), /Half done/);
+  assert.equal(await p.evaluate(() => __files['tree/log'].text.includes('Half')), false);
+  await p.getByRole('button', { name: 'Close changelog.md' }).click();
+  await p.getByRole('button', { name: 'Save', exact: true }).last().click();
+  await p.waitForFunction(() => document.querySelectorAll('.tab').length === 2);
+  assert.equal(await p.evaluate(() => __files['tree/log'].text.includes('Half')), true);
+  await p.waitForTimeout(300);
+  assert.equal(await name(), 'Welcome to Ogma.md');
+  // Following a link stays in the same tab, unless that file already has one.
+  await p.locator('#doc a', { hasText: 'setup guide' }).click();
+  await p.waitForFunction(() => document.querySelector('.title b').textContent === 'Setup guide.md');
+  assert.equal(await p.locator('.tab').count(), 2);
+  await back(p); await p.waitForSelector('#library:not([hidden])');
+  await shot(p, '23-library-tabs');
+  await p.waitForTimeout(500);
+  await p.reload(); await p.waitForSelector('.open-now');
+  assert.match(await p.textContent('.open-now'), /2 open tabs/);
+  await p.getByRole('button', { name: 'Close all' }).click();
+  assert.equal(await p.locator('.open-now').count(), 0);
+  assert.deepEqual(p.errors, []);
+});
+
+test('settings are still set after a restart', async () => {
+  const p = await start();
+  await p.getByRole('button', { name: 'Settings' }).click();
+  await p.getByRole('radio', { name: 'Always load' }).click();
+  await p.getByRole('switch', { name: /Tidy/ }).click();
+  await p.waitForTimeout(700);
+  await p.reload(); await p.waitForSelector('body.ready');
+  await openDoc(p);
+  assert.equal(await p.evaluate(() => __log.filter((l) => l[0] === 'net').at(-1)[1]), true);
+  assert.equal(await p.locator('#doc h2', { hasText: 'Broken heading' }).count(), 0);
+});
+
+test('tabs can be turned off', async () => {
+  const p = await start();
+  await p.getByRole('button', { name: 'Settings' }).click();
+  await p.getByRole('switch', { name: /tabs/ }).click();
+  await back(p); await p.waitForTimeout(300);
+  await openDoc(p, 'tree/setup'); await p.evaluate(() => Ogma.event('launch', { uri: 'tree/log' }));
+  await p.waitForFunction(() => document.querySelector('.title b').textContent === 'changelog.md');
+  assert.equal(await p.locator('.tab').count(), 0);
+});
+
+test('new, rename, delete and sort in a folder', async () => {
+  const p = await start();
+  await p.getByRole('tab', { name: 'Folders' }).click();
+  await p.getByRole('button', { name: 'Add folder' }).click();
+  await p.waitForSelector('.folder .file');
+  await shot(p, '24-folder');
+  await p.getByRole('button', { name: 'New note in Notes' }).click();
+  await p.fill('.sheet input', 'Shopping: list'); await p.keyboard.press('Enter');
+  await p.waitForSelector('.cm-content[contenteditable="true"]');
+  assert.equal(await p.textContent('.title b'), 'Shopping list.md');
+  await p.getByRole('button', { name: 'Picture', exact: true }).click();
+  await p.waitForFunction(() => document.querySelector('.cm-content').textContent.includes('images/my%20cat%20%281%29.jpg'));
+  await p.click('.save'); await p.waitForTimeout(200);
+  await back(p); await p.waitForSelector('#doc h1'); await p.waitForTimeout(200); await back(p); await p.waitForSelector('.folder .file');
+  await p.getByRole('button', { name: 'Options for Shopping list.md' }).click();
+  await p.locator('.sheet .row', { hasText: 'Add to favourites' }).click();
+  await p.waitForTimeout(300);
+  await p.getByRole('button', { name: 'Options for Shopping list.md' }).click();
+  await p.locator('.sheet .row', { hasText: 'Rename' }).click();
+  await p.fill('.sheet:last-child input.field', 'Food'); await p.keyboard.press('Enter');
+  await p.waitForSelector('text=Food.md');
+  await p.getByRole('tab', { name: 'Favourites' }).click();
+  assert.match(await p.textContent('.files'), /Food\.md/);
+  await p.getByRole('tab', { name: 'Folders' }).click();
+  await p.getByRole('button', { name: 'Sort files' }).click();
+  await p.locator('.sheet .row', { hasText: 'Newest' }).click();
+  await p.waitForTimeout(300);
+  await p.getByRole('button', { name: 'Options for Food.md' }).click();
+  await p.locator('.sheet .row', { hasText: 'Delete' }).click();
+  assert.equal(await p.evaluate(() => __log.some((l) => l[0] === 'delete')), false, 'asks first');
+  await p.getByRole('button', { name: 'Delete it' }).click();
+  await p.waitForFunction(() => __log.some((l) => l[0] === 'delete'));
+  await p.waitForTimeout(300);
+  assert.equal(await p.locator('.file', { hasText: 'Food' }).count(), 0);
+  assert.deepEqual(p.errors, []);
+});
+
+test('saves while typing when asked to, and pauses on a clash', async () => {
+  const p = await start(() => localStorage.setItem('fake', JSON.stringify({ library: JSON.stringify({ settings: { autosave: true } }) })));
+  await openDoc(p, 'tree/setup');
+  await p.click('[data-mode="edit"][role="tab"]');
+  await p.waitForSelector('.cm-content[contenteditable="true"]');
+  await p.keyboard.type('Auto ');
+  await p.waitForFunction(() => __files['tree/setup'].text.includes('Auto'), null, { timeout: 5000 });
+  await p.evaluate(() => { __files['tree/setup'].text += 'theirs\n'; });
+  await p.keyboard.type('More ');
+  await p.waitForSelector('#toast.on');
+  await p.waitForTimeout(1800);
+  assert.equal(await p.evaluate(() => __files['tree/setup'].text.includes('More')), false);
+  await p.click('[data-mode="read"][role="tab"]');
+  await p.getByRole('button', { name: 'Keep mine' }).click();
+  await p.waitForFunction(() => __files['tree/setup'].text.includes('More'), null, { timeout: 6000 });
+});
+
+test('backup and restore', async () => {
+  const p = await start();
+  await openDoc(p);
+  await pickText(p, 'fox naps'); await p.waitForSelector('#selbar.on'); await p.locator('#selbar .c-gold').click();
+  await p.waitForSelector('mark.note');
+  await p.getByRole('button', { name: 'More' }).click(); await p.locator('.sheet .row', { hasText: 'Add to favourites' }).click();
+  await back(p); await p.waitForSelector('#library:not([hidden])'); await p.waitForTimeout(300);
+  await p.getByRole('button', { name: 'Settings' }).click(); await shot(p, '25-settings');
+  await p.locator('.sheet .row', { hasText: 'Back up' }).click();
+  await p.waitForFunction(() => window.__saved?.length);
+  const text = await p.evaluate(() => new TextDecoder().decode(Uint8Array.from(atob(__saved[0].data.join('')), (c) => c.charCodeAt(0))));
+  const q = await start();
+  await q.evaluate((t) => { __files.bak = { name: 'b.json', text: t }; __files.bad = { name: 'x.json', text: '{"a":1}' }; __pick = 'bad'; }, text);
+  const restore = async () => { await q.getByRole('button', { name: 'Settings' }).click(); await q.locator('.sheet .row', { hasText: 'Restore a backup' }).click(); };
+  await restore(); await q.waitForSelector('#toast.on'); assert.match(await q.textContent('#toast'), /isn’t an Ogma backup/);
+  await q.evaluate(() => { __pick = 'bak'; });
+  await q.waitForTimeout(300); await restore();
+  await q.getByRole('button', { name: 'Restore', exact: true }).click();
+  await q.waitForSelector('.resume');
+  await q.getByRole('tab', { name: 'Favourites' }).click();
+  assert.match(await q.textContent('.files'), /Welcome to Ogma/);
+  await q.locator('.files .file').click();
+  await q.waitForSelector('mark.note.c-gold');
+  assert.deepEqual(q.errors, []);
+});
+
+test('drag handle, and separate day and night themes', async () => {
+  const p = await start();
+  await openDoc(p);
+  await p.mouse.move(200, 500); await p.mouse.wheel(0, 400); await p.waitForSelector('.sliding');
+  await p.waitForTimeout(250);
+  const b = await p.locator('#thumb').boundingBox();
+  assert.ok(await p.evaluate(() => __grab?.length === 4));
+  await p.mouse.move(b.x + 38, b.y + 28); await p.mouse.down(); await p.mouse.move(b.x + 38, 560, { steps: 6 });
+  await shot(p, '26-drag');
+  const at = await p.evaluate(() => scrollY / (document.documentElement.scrollHeight - innerHeight));
+  assert.ok(at > 0.5 && at < 0.8, `${at}`);
+  assert.match(await p.textContent('.bubble'), /%/);
+  await p.mouse.up();
+  await p.evaluate(() => { document.querySelector('#reader').classList.remove('no-bars'); }); await p.waitForTimeout(300);
+  await p.getByRole('button', { name: 'Look' }).click();
+  await shot(p, '27-look');
+  await p.getByRole('radio', { name: 'Persephone' }).first().click(); await p.getByRole('radiogroup', { name: 'Theme', exact: true }).getByRole('radio', { name: 'Phone', exact: true }).click();
+  await p.getByRole('radiogroup', { name: 'When your phone is dark' }).getByRole('radio', { name: 'Poseidon' }).click();
+  await p.getByRole('radiogroup', { name: 'When your phone is light' }).getByRole('radio', { name: 'Persephone' }).click();
+  const theme = () => p.evaluate(() => document.documentElement.dataset.theme);
+  assert.equal(await theme(), 'poseidon');
+  await p.evaluate(() => Ogma.event('dark', { on: false }));
+  assert.equal(await theme(), 'persephone');
+});
+
+test('reopens the last file when asked to', async () => {
+  const p = await start(() => { if (!localStorage.getItem('fake')) localStorage.setItem('fake', JSON.stringify({ library: JSON.stringify({ settings: { reopen: true } }) })); });
+  await openDoc(p, 'tree/setup'); await p.waitForTimeout(600);
+  await p.reload(); await p.waitForSelector('#reader:not([hidden]) #doc h1');
+  assert.equal(await p.textContent('.title b'), 'Setup guide.md');
 });
 
 test('nothing spills off the side', async () => {

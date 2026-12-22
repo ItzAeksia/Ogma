@@ -4,6 +4,11 @@
     <!-- Only used for web pictures, and only after the person allows them. See Assets.kt. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- For reading aloud with the screen off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
@@ -66,6 +71,11 @@
             android:authorities="${applicationId}.share"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <service
+            android:name=".ReadingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <receiver
             android:name=".FavouritesWidget"

@@ -78,6 +78,7 @@ export function createEditor(parent, { text, readOnly, onchange }) {
       const l = view.state.doc.line(Math.min(Math.max(1, n + 1), view.state.doc.lines));
       view.dispatch({ selection: { anchor: l.from }, effects: EditorView.scrollIntoView(l.from, { y: 'start', yMargin: 12 }) });
     },
+    insert: (text, caret) => { const { from, to } = view.state.selection.main; view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + caret }, userEvent: 'input', scrollIntoView: true }); view.focus(); },
     bold: () => wrap('**'), italic: () => wrap('*'), strike: () => wrap('~~'), code: () => wrap('`', '`', 'code'),
     link: () => wrap('[', '](https://)', 'link text'),
     heading: () => lines((s) => { const m = /^(#{0,6})\s*(.*)$/.exec(s); const n = m[1].length; return n >= 4 ? m[2] : `${'#'.repeat(n + 1)} ${m[2]}`; }),

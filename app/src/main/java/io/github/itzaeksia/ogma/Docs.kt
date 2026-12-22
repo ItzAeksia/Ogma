@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Process
 import android.provider.DocumentsContract
@@ -348,6 +350,75 @@ class Docs(private val context: Context) {
         return false
     }
 
+    // ---- changing what's in a folder ----
+
+    private fun <T> change(tree: Uri?, work: () -> T): T = try {
+        work()
+    } catch (e: Fail) {
+        throw e
+    } catch (e: Exception) {
+        throw Fail("change", "Android wouldn’t let Ogma change that folder. Try removing the folder from Ogma and adding it again.")
+    } finally {
+        if (tree != null) listings.remove(tree)
+    }
+
+    private fun childFolder(tree: Uri, parent: String, name: String): String? {
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+        resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent), columns, null, null, null)?.use { c ->
+            while (c.moveToNext()) if (c.getString(1) == name && c.getString(2) == Document.MIME_TYPE_DIR) return c.getString(0)
+        }
+        return null
+    }
+
+    private fun folder(tree: Uri, path: String): Uri {
+        var id = DocumentsContract.getTreeDocumentId(tree)
+        for (part in path.split('/')) if (part.isNotEmpty()) {
+            id = childFolder(tree, id, part) ?: DocumentsContract.getDocumentId(
+                DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, id), Document.MIME_TYPE_DIR, part) ?: throw FileNotFoundException(),
+            )
+        }
+        return DocumentsContract.buildDocumentUriUsingTree(tree, id)
+    }
+
+    fun create(tree: Uri, dir: String, name: String, text: String): JSONObject = change(tree) {
+        val uri = DocumentsContract.createDocument(resolver, folder(tree, dir), "text/markdown", name) ?: throw FileNotFoundException()
+        if (!replace(uri, text.toByteArray(), ByteArray(0))) throw FileNotFoundException()
+        listings.remove(tree)
+        read(uri.toString()).apply { remove("text") }
+    }
+
+    fun rename(address: String, name: String): JSONObject {
+        val uri = contentUri(address)
+        val tree = treeOf(uri)
+        return change(tree) {
+            val now = DocumentsContract.renameDocument(resolver, uri, name) ?: uri
+            if (tree != null) listings.remove(tree)
+            read(now.toString()).apply { remove("text") }
+        }
+    }
+
+    fun delete(address: String) {
+        val uri = contentUri(address)
+        change(treeOf(uri)) { if (!DocumentsContract.deleteDocument(resolver, uri)) throw FileNotFoundException() }
+    }
+
+    /** Copies a picture into an "images" folder beside the document. Returns the path to link to. */
+    fun addPicture(from: Uri, tree: Uri, dir: String): String = change(tree) {
+        var type = resolver.getType(from) ?: "image/jpeg"
+        var bytes = bytes(from, 40 * MB)
+        if (type !in SHOWN) {
+            // Pages can't show HEIC and similar, so those become JPEGs.
+            val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw Fail("picture", "Ogma can’t read that kind of picture.")
+            bytes = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+            type = "image/jpeg"
+        }
+        val ext = when (type) { "image/jpeg" -> "jpg"; "image/svg+xml" -> "svg"; else -> type.substringAfter('/') }
+        val base = (info(from).name ?: "picture").substringBeforeLast('.').replace(Regex("[^\\p{L}\\p{N}_-]+"), "-").trim('-').take(60).ifEmpty { "picture" }
+        val target = DocumentsContract.createDocument(resolver, folder(tree, "$dir/images"), type, "$base.$ext") ?: throw FileNotFoundException()
+        (resolver.openOutputStream(target) ?: throw FileNotFoundException()).use { it.write(bytes) }
+        "images/" + (info(target).name ?: "$base.$ext")
+    }
+
     // ---- ZIP files ----
 
     private fun zipParts(address: String): Pair<Uri, String> {
@@ -402,6 +473,7 @@ class Docs(private val context: Context) {
         private const val UTF8_BOM = "UTF-8 with BOM"
         private const val STORAGE = "com.android.externalstorage.documents"
         private const val READ_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        private val SHOWN = setOf("image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml", "image/avif", "image/bmp")
         private val TEXT = Regex("\\.(md|markdown|mdown|mkdn?|mdx|rmd|qmd|txt)$", RegexOption.IGNORE_CASE)
         private val IMAGE = Regex("\\.(png|jpe?g|gif|webp|svg|bmp|avif|heic|ico)$", RegexOption.IGNORE_CASE)
 
@@ -476,6 +548,13 @@ class Store(context: Context) {
             it.fd.sync()
         }
         if (!temp.renameTo(target)) throw Fail("store", "Your phone is out of space.")
+    }
+
+    /** Highlights and unsaved text, for backups. */
+    fun personal(): JSONObject {
+        val out = JSONObject()
+        dir.listFiles()?.filter { Regex("(notes|draft)-[a-z0-9]+\\.json").matches(it.name) }?.forEach { out.put(it.name.removeSuffix(".json"), it.readText()) }
+        return out
     }
 
     fun delete(key: String) {

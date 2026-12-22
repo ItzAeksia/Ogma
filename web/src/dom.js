@@ -17,7 +17,7 @@ export function h(tag, props = {}, ...kids) {
 
 const P = {
   back: 'M15 5l-7 7 7 7', close: 'M6 6l12 12M18 6L6 18', search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
-  more: 'M12 5.5v.01M12 12v.01M12 18.5v.01', open: 'M4 19V6a1 1 0 011-1h5l2 2.5h7a1 1 0 011 1V19z',
+  sort: 'M7 5v14M3.5 15.5L7 19l3.5-3.5M13 7h8M13 12h6M13 17h4', more: 'M12 5.5v.01M12 12v.01M12 18.5v.01', open: 'M4 19V6a1 1 0 011-1h5l2 2.5h7a1 1 0 011 1V19z',
   paste: 'M9 5H6v15h12V5h-3M9 3.5h6v3H9zM9 12h6M9 16h4', plus: 'M12 5v14M5 12h14',
   star: 'M12 4l2.5 5.2 5.7.7-4.2 3.9 1.1 5.7L12 16.7l-5.1 2.8L8 13.8l-4.2-3.9 5.7-.7z',
   folder: 'M4 18V6h6l2 2h8v10z', file: 'M7 3.5h7l4 4V20.5H7zM14 3.5V8h4', list: 'M9 6h11M9 12h11M9 18h11M4.5 6v.01M4.5 12v.01M4.5 18v.01',
@@ -114,7 +114,7 @@ export function prompt(title, value, { label = 'Save', placeholder = '', multili
     field.value = value || '';
     sheet(title, (close) => {
       const ok = () => { out = field.value; close(); };
-      if (!multiline) field.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+      if (!multiline) field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
       return [field, h('div', { class: 'choices' }, h('button', { type: 'button', class: 'btn main', onclick: ok }, label))];
     }, { onclose: () => done(out) });
     setTimeout(() => field.focus(), 60);

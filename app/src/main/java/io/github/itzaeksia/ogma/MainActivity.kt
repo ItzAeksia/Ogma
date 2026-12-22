@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +22,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.window.OnBackInvokedDispatcher
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : Activity() {
@@ -34,8 +36,6 @@ class MainActivity : Activity() {
     private var nextRequest = 1
     private var launch: JSONObject? = null
     private var insets = JSONObject().put("top", 0).put("bottom", 0).put("left", 0).put("right", 0)
-    private var keepSettings = false
-    private var keepSpeaking = false
 
     /** True once the page can take events. Before that, launches wait in [launch]. */
     private var started = false
@@ -187,11 +187,16 @@ class MainActivity : Activity() {
 
     // ---- screen ----
 
-    fun awake(settings: Boolean = keepSettings, speaking: Boolean = keepSpeaking) {
-        keepSettings = settings
-        keepSpeaking = speaking
-        if (settings || speaking) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    fun awake(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** Stops the back swipe from stealing drags that start on the scroll handle. */
+    fun grab(box: JSONArray?) {
+        if (Build.VERSION.SDK_INT < 29) return
+        val d = resources.displayMetrics.density
+        fun at(i: Int) = (box!!.getDouble(i) * d).toInt()
+        frame.systemGestureExclusionRects = if (box == null) emptyList() else listOf(Rect(at(0), at(1), at(2), at(3)))
     }
 
     @Suppress("DEPRECATION")

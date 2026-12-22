@@ -6,8 +6,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import org.json.JSONArray
@@ -24,7 +27,11 @@ class Bridge(private val activity: MainActivity, private val docs: Docs, private
     private val inOrder = Executors.newSingleThreadExecutor()  // saves must not overtake each other
     private val anyTime = Executors.newFixedThreadPool(3)
     private val searching = AtomicInteger()
-    val speech = Speech(activity) { event("speak", it) }
+    private val hearing: (JSONObject) -> Unit = { event("speak", it) }
+
+    init {
+        Reading.listener = hearing
+    }
 
     private class Reply(val send: (Boolean, Any?) -> Unit) {
         fun ok(value: Any? = null) = send(true, value)
@@ -68,6 +75,7 @@ class Bridge(private val activity: MainActivity, private val docs: Docs, private
 
             "store.get" -> reply.ok(store.get(a.getString("key")))
             "store.put" -> reply.ok(store.put(a.getString("key"), a.getString("value")))
+            "store.personal" -> reply.ok(store.personal())
             "store.del" -> reply.ok(store.delete(a.getString("key")))
 
             "doc.read" -> reply.ok(docs.read(a.getString("uri")))
@@ -80,7 +88,11 @@ class Bridge(private val activity: MainActivity, private val docs: Docs, private
                 docs.read(uri.toString()).apply { remove("text") }
             }
 
-            "tree.pick" -> pickFolder(reply)
+            "tree.pick" -> pickFolder(a.optString("near"), reply)
+            "tree.create" -> reply.ok(docs.create(Uri.parse(a.getString("tree")), a.optString("dir"), a.getString("name"), a.getString("text")))
+            "tree.rename" -> reply.ok(docs.rename(a.getString("uri"), a.getString("name")))
+            "tree.delete" -> reply.ok(docs.delete(a.getString("uri")))
+            "tree.picture" -> pickPicture(Uri.parse(a.getString("tree")), a.optString("dir"), reply)
             "tree.list" -> reply.ok(docs.list(Uri.parse(a.getString("tree"))))
             "tree.release" -> reply.ok(docs.release(Uri.parse(a.getString("tree"))))
             "tree.cancel" -> { searching.set(-1); reply.ok() }
@@ -146,10 +158,17 @@ class Bridge(private val activity: MainActivity, private val docs: Docs, private
             }
 
             "ui.bars" -> { activity.colours(a.getBoolean("dark"), a.optString("colour")); reply.ok() }
-            "ui.awake" -> { activity.awake(settings = a.getBoolean("on")); reply.ok() }
-            "tts.awake" -> { activity.awake(speaking = a.getBoolean("on")); reply.ok() }
-            "tts.stop" -> { speech.stop(); reply.ok() }
-            "tts.speak" -> speech.speak(a.getInt("session"), a.getDouble("rate").toFloat(), a.getJSONArray("items")) { if (it == null) reply.ok() else reply.fail(it) }
+            "ui.awake" -> { activity.awake(a.getBoolean("on")); reply.ok() }
+            "ui.grab" -> { activity.grab(a.optJSONArray("box")); reply.ok() }
+            "tts.start" -> Reading.start(activity, a) { if (it == null) reply.ok() else reply.fail(it) }
+            "tts.tune" -> { Reading.tune(a); reply.ok() }
+            "tts.pause" -> { Reading.pause(); reply.ok() }
+            "tts.resume" -> { Reading.resume(); reply.ok() }
+            "tts.move" -> { Reading.move(a.getInt("by")); reply.ok() }
+            "tts.stop" -> { Reading.stop(); reply.ok() }
+            "tts.voices" -> Reading.voices(activity) { reply.ok(it) }
+            "tts.preview" -> { Reading.preview(activity, a); reply.ok() }
+            "tts.hush" -> { Reading.hush(); reply.ok() }
             "widget.refresh" -> { FavouritesWidget.refresh(activity); reply.ok() }
             else -> throw Fail("nomethod", "Unknown request: $method")
         }
@@ -161,14 +180,14 @@ class Bridge(private val activity: MainActivity, private val docs: Docs, private
     }
 
     /** Runs a system screen, then finishes the job away from the main thread. */
-    private fun ask(intent: Intent, reply: Reply, then: (Uri, Int) -> Any?) {
+    private fun ask(intent: Intent, reply: Reply, keep: Boolean = true, then: (Uri, Int) -> Any?) {
         try {
             activity.launchFor(intent) { data ->
                 val uri = data?.data
                 if (uri == null) reply.ok(null)
                 else anyTime.execute {
                     try {
-                        docs.keep(uri, data.flags)
+                        if (keep) docs.keep(uri, data.flags)
                         reply.ok(then(uri, data.flags))
                     } catch (e: Exception) {
                         reply.fail(e)
@@ -184,11 +203,20 @@ class Bridge(private val activity: MainActivity, private val docs: Docs, private
     private fun pick(reply: Reply) =
         ask(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), reply) { uri, _ -> uri.toString() }
 
-    private fun pickFolder(reply: Reply) =
-        ask(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), reply) { uri, _ -> JSONObject().put("tree", uri.toString()).put("name", docs.name(uri)) }
+    private fun pickPicture(tree: Uri, dir: String, reply: Reply) {
+        val intent = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+        else Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+        ask(intent, reply, keep = false) { uri, _ -> docs.addPicture(uri, tree, dir) }
+    }
+
+    private fun pickFolder(near: String, reply: Reply) =
+        ask(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            // Opens the picker at a folder we used to have, after a restore.
+            if (near.isNotEmpty()) Uri.parse(near).let { putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getTreeDocumentId(it))) }
+        }, reply) { uri, _ -> JSONObject().put("tree", uri.toString()).put("name", docs.name(uri)) }
 
     private fun create(name: String, type: String, reply: Reply, then: (Uri, Int) -> Any?) =
-        ask(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name), reply, then)
+        ask(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, name), reply, then = then)
 
     private fun openLink(address: String, reply: Reply) {
         val uri = Uri.parse(address)
@@ -203,7 +231,10 @@ class Bridge(private val activity: MainActivity, private val docs: Docs, private
 
     fun close() {
         searching.set(-1)
-        speech.close()
+        if (Reading.listener === hearing) {
+            Reading.stop()
+            Reading.listener = null
+        }
         inOrder.shutdown()
         anyTime.shutdown()
     }
@@ -216,8 +247,8 @@ class Bridge(private val activity: MainActivity, private val docs: Docs, private
 
     private companion object {
         val ON_SCREEN = setOf(
-            "app.info", "app.ready", "doc.pick", "doc.create", "tree.pick", "link.open", "clip.get", "clip.set", "print",
-            "ui.bars", "ui.awake", "tts.awake", "tts.stop", "tts.speak",
+            "app.info", "app.ready", "doc.pick", "doc.create", "tree.pick", "tree.picture", "link.open", "clip.get", "clip.set", "print",
+            "ui.bars", "ui.awake", "ui.grab", "tts.start", "tts.tune", "tts.pause", "tts.resume", "tts.move", "tts.stop", "tts.voices", "tts.preview", "tts.hush",
         )
     }
 }

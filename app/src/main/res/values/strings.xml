@@ -7,4 +7,10 @@
     <string name="widget_name">Favourites</string>
     <string name="widget_about">Your favourite Markdown files, one tap away</string>
     <string name="widget_empty">Files you add to favourites show here.</string>
+    <string name="reading_aloud">Reading aloud</string>
+    <string name="previous">Previous paragraph</string>
+    <string name="next">Next paragraph</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="stop">Stop</string>
 </resources>

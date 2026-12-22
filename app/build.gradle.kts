@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.itzaeksia.ogma"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     // Set by the build workflow. Without them the release is left unsigned.

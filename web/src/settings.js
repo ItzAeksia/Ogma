@@ -9,7 +9,7 @@ const WIDTHS = [['narrow', 'Narrow'], ['normal', 'Medium'], ['wide', 'Full']];
 
 export function applyLook(phoneDark) {
   const S = lib.settings, d = document.documentElement;
-  const theme = S.theme === 'system' ? (phoneDark ? 'night' : 'light') : S.theme;
+  const theme = S.theme === 'system' ? (phoneDark ? S.dark : S.day) : S.theme;
   const mode = DARK.includes(theme) ? 'dark' : 'light';
   Object.assign(d.dataset, { theme, mode, font: S.font, width: S.width, wrap: S.wrap ? 'on' : 'off' });
   d.style.setProperty('--size', `${S.size}px`);
@@ -23,7 +23,7 @@ function pick(name, options, value, onpick, cls = '') {
   draw();
   return h('section', { class: 'opt' }, h('h3', {}, name), box);
 }
-function slider(name, min, max, step, value, show, oninput) {
+export function slider(name, min, max, step, value, show, oninput) {
   const out = h('output', {}, show(value));
   const el = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), 'aria-label': name });
   el.value = value;
@@ -40,8 +40,12 @@ function toggle(name, note, on, onchange) {
 export function lookSheet(changed) {
   const S = lib.settings;
   const set = (k) => (v) => { S[k] = v; changed(); };
+  const some = (dark) => THEMES.filter(([v]) => v !== 'system' && DARK.includes(v) === dark);
+  const auto = h('div', {}, pick('When your phone is light', some(false), S.day, set('day'), 'themes'), pick('When your phone is dark', some(true), S.dark, set('dark'), 'themes'));
+  auto.hidden = S.theme !== 'system';
   sheet('Look', [
-    pick('Theme', THEMES, S.theme, set('theme'), 'themes'),
+    pick('Theme', THEMES, S.theme, (v) => { auto.hidden = v !== 'system'; set('theme')(v); }, 'themes'),
+    auto,
     pick('Font', FONTS, S.font, set('font'), 'fonts'),
     slider('Text size', 12, 32, 1, S.size, (v) => String(v), set('size')),
     slider('Line spacing', 1.2, 2.2, 0.1, S.leading, (v) => v.toFixed(1), set('leading')),
@@ -50,17 +54,26 @@ export function lookSheet(changed) {
   ]);
 }
 
-export function settingsSheet({ info, onChange, onLook }) {
+export function settingsSheet({ info, onChange, onLook, onVoice, onBackup, onRestore }) {
   const S = lib.settings;
   const set = (k) => (v) => { S[k] = v; onChange(k); };
   sheet('Settings', (close) => [
     row('Look', 'type', () => { close(); lookSheet(onLook); }, 'Themes, fonts, text size and spacing'),
+    row('Reading voice', 'listen', () => { close(); onVoice(); }, 'Voice, speed and pitch for reading aloud'),
+    h('h3', { class: 'group' }, 'Files'),
+    toggle('Keep files open in tabs', 'Switch between them at the top of the page', S.tabs, set('tabs')),
+    toggle('Save as you type', 'Only for files that can be changed in place', S.autosave, set('autosave')),
+    toggle('Reopen the last file', 'When Ogma starts', S.reopen, set('reopen')),
+    h('h3', { class: 'group' }, 'Reading'),
     pick('Pictures from the web', [['ask', 'Ask each time'], ['always', 'Always load']], S.webImages, set('webImages')),
     h('p', { class: 'ask' }, 'Loading one shows your IP address to the site that hosts it. It’s the only thing Ogma ever uses the internet for.'),
     toggle('Tidy broken formatting', 'Fixes tables and unclosed code on screen, never in your file', S.repair, set('repair')),
     toggle('Hide the bars while reading', 'They come back when you scroll up', S.hideBars, set('hideBars')),
     toggle('Keep the screen on', 'While Ogma is open', S.awake, set('awake')),
     lib.allowed.length > 0 && row('Forget allowed files', 'image', () => { lib.allowed = []; onChange('webImages'); close(); toast('Ogma will ask again for every file'); }, `${lib.allowed.length} can always load web pictures`),
+    h('h3', { class: 'group' }, 'Your data'),
+    row('Back up', 'save', () => { close(); onBackup(); }, 'Highlights, notes, unsaved text, favourites and settings'),
+    row('Restore a backup', 'open', () => { close(); onRestore(); }),
     row('Clear recent files', 'trash', async () => {
       close();
       if (!(await ask('Clear recent files?', 'Your files, favourites and highlights stay. Notes you haven’t saved to a file are kept too.', [['Clear', true, 'main'], ['Cancel', null]]))) return;
