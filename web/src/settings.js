@@ -50,10 +50,11 @@ export function lookSheet(changed) {
   ]);
 }
 
-export function settingsSheet({ info, onChange }) {
+export function settingsSheet({ info, onChange, onLook }) {
   const S = lib.settings;
   const set = (k) => (v) => { S[k] = v; onChange(k); };
   sheet('Settings', (close) => [
+    row('Look', 'type', () => { close(); lookSheet(onLook); }, 'Themes, fonts, text size and spacing'),
     pick('Pictures from the web', [['ask', 'Ask each time'], ['always', 'Always load']], S.webImages, set('webImages')),
     h('p', { class: 'ask' }, 'Loading one shows your IP address to the site that hosts it. It’s the only thing Ogma ever uses the internet for.'),
     toggle('Tidy broken formatting', 'Fixes tables and unclosed code on screen, never in your file', S.repair, set('repair')),

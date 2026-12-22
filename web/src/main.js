@@ -651,7 +651,7 @@ function moreSheet() {
       r(d.isNew || !d.writable ? 'Save to a file' : 'Save a copy', 'save', saveCopy),
       d.isNew && r('Rename', 'edit', async () => { const n = await prompt('Rename', d.name); if (n?.trim()) { d.name = /\.\w+$/.test(n.trim()) ? n.trim() : `${n.trim()}.md`; d.named = true; titleEl.querySelector('b').textContent = d.name; keepDraft(); } }),
       r('About this file', 'info', aboutFile),
-      r('Settings', 'settings', () => settingsSheet({ info, onChange: onSetting })),
+      r('Settings', 'settings', () => settingsSheet({ info, onChange: onSetting, onLook })),
     ].filter(Boolean);
   });
 }
@@ -742,7 +742,7 @@ function drawLibrary() {
   const body = h('div', { class: 'lib-body' });
   const tab = (id, label) => h('button', { type: 'button', role: 'tab', 'aria-selected': state.tab === id, onclick: () => { state.tab = id; drawLibrary(); } }, label);
   libraryEl.replaceChildren(
-    h('header', { class: 'lib-head' }, mark(), h('h1', {}, 'Ogma'), button('Search your folders', 'search', searchAll), button('Settings', 'settings', () => settingsSheet({ info, onChange: onSetting }))),
+    h('header', { class: 'lib-head' }, mark(), h('h1', {}, 'Ogma'), button('Search your folders', 'search', searchAll), button('Settings', 'settings', () => settingsSheet({ info, onChange: onSetting, onLook }))),
     last ? h('button', { class: 'resume', type: 'button', onclick: () => openUri(last.uri), style: { '--p': last.p || 0 } }, h('small', {}, last.p > 0.97 ? 'Read again' : last.p > 0.02 ? 'Carry on reading' : 'Last opened'), h('b', {}, last.name.replace(/\.(md|markdown)$/i, '')),
       h('span', {}, [last.p > 0.02 && `${Math.round(last.p * 100)}%`, last.words && `${last.words.toLocaleString()} words`, ago(last.at)].filter(Boolean).join(' · ')), h('i', { class: 'track' })) : null || '',
     h('div', { class: 'tabs', role: 'tablist' }, tab('recents', 'Recent'), tab('favs', 'Favourites'), tab('folders', 'Folders')),

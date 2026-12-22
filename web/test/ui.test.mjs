@@ -358,6 +358,20 @@ test('every theme applies its own colours', async () => {
   assert.equal(seen.size, 7);
 });
 
+test('themes can be changed from Settings with no file open', async () => {
+  const p = await start();
+  await p.getByRole('button', { name: 'Settings' }).click();
+  await p.waitForTimeout(400);
+  await shot(p, '19-settings');
+  await p.locator('.sheet .row', { hasText: 'Themes, fonts' }).click();
+  await p.getByRole('radio', { name: 'Poseidon' }).click();
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'poseidon');
+  await p.waitForTimeout(700);
+  await p.reload(); await p.waitForSelector('body.ready');
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), 'poseidon');
+  assert.deepEqual(p.errors, []);
+});
+
 test('nothing spills off the side', async () => {
   const p = await start();
   await openDoc(p);
