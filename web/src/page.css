@@ -65,6 +65,79 @@
   --c-str: #a13c0e; --c-num: #855000; --c-key: #a8174a; --c-fn: #2f6b3a; --c-com: #82596a; --c-type: #6b3a91;
 }
 
+[data-theme="hades"] {
+  /* Underworld: crimson, silver and old gold on graphite */
+  --bg: #111113; --surface: #1b1b1f; --raised: #2a2a30; --line: #3f3f47; --text: #f1eff0; --muted: #aeabb2;
+  --main: #ff6b7d; --link: #c9d2e3; --pop: #e6b566; --warn: #f2c166; --bad: #ff8f73; --on-accent: #1f0408;
+  --grad: linear-gradient(100deg, #8f1230, #b01a2e 50%, #5f5b6b);
+  --n-pink: #ff4fb052; --n-purple: #9a6bff66; --n-blue: #4f9dff66; --n-gold: #ffc44a4d;
+  --c-str: #e6b566; --c-num: #ffa07a; --c-key: #ff7f8f; --c-fn: #c9d2e3; --c-com: #96939c; --c-type: #b9b4f0;
+}
+[data-theme="artemis"] {
+  /* Moonlit forest: moss, silver birch and amber */
+  --bg: #0f1610; --surface: #182219; --raised: #253327; --line: #39493b; --text: #edf3e9; --muted: #a5b5a2;
+  --main: #9ccb6b; --link: #d7dfd0; --pop: #f0b54e; --warn: #f5c462; --bad: #ff8c78; --on-accent: #0c1604;
+  --grad: linear-gradient(100deg, #3a5f24, #3f6b2c 50%, #7a5a12);
+  --n-pink: #ff4fb052; --n-purple: #9a6bff66; --n-blue: #4f9dff66; --n-gold: #ffc44a4d;
+  --c-str: #f0b54e; --c-num: #e8d27a; --c-key: #9ccb6b; --c-fn: #8fd0c0; --c-com: #8b9b88; --c-type: #c3d98f;
+}
+[data-theme="odin"] {
+  /* Storm: steel blue, raven grey and gold */
+  --bg: #12171d; --surface: #1b222a; --raised: #29333e; --line: #3d4a58; --text: #eaf0f5; --muted: #a3b1be;
+  --main: #efc255; --link: #8fc1ee; --pop: #f59a62; --warn: #ffcf70; --bad: #ff8a8a; --on-accent: #1b1300;
+  --grad: linear-gradient(100deg, #3c5f82, #4d5f73 50%, #82611a);
+  --n-pink: #ff4fb052; --n-purple: #9a6bff66; --n-blue: #4f9dff66; --n-gold: #ffc44a4d;
+  --c-str: #f2b98a; --c-num: #efc255; --c-key: #8fc1ee; --c-fn: #c4d6e6; --c-com: #8a99a7; --c-type: #7fd3cf;
+}
+[data-theme="dionysus"] {
+  /* Wine: rose gold, grape and vine green on burgundy */
+  --bg: #1d0c15; --surface: #2a131f; --raised: #3d1e2e; --line: #573044; --text: #faeaf0; --muted: #c5a1b1;
+  --main: #f5a98c; --link: #d9a8f5; --pop: #a9d17a; --warn: #f5c26b; --bad: #ff8595; --on-accent: #260c06;
+  --grad: linear-gradient(100deg, #7d1f4a, #a02a4f 50%, #a5492b);
+  --n-pink: #ff4fb052; --n-purple: #9a6bff66; --n-blue: #4f9dff66; --n-gold: #ffc44a4d;
+  --c-str: #f5a98c; --c-num: #f5c26b; --c-key: #e39be0; --c-fn: #ffc9b3; --c-com: #a98696; --c-type: #a9d17a;
+}
+[data-theme="iris"] {
+  /* Rainbow: purple, blue and hot pink on pale lavender */
+  --bg: #f8f5ff; --surface: #eee7ff; --raised: #dfd3fd; --line: #c8b6f3; --text: #1d1338; --muted: #5f5287;
+  --main: #6d28d9; --link: #1d56cf; --pop: #c50d7b; --warn: #875300; --warn-tint: #ffb21f; --bad: #b8145c; --on-accent: #ffffff;
+  --grad: linear-gradient(100deg, #2563d9, #7434e0 50%, #c71e86);
+  --n-pink: #ff4fb040; --n-purple: #9a6bff45; --n-blue: #4f9dff42; --n-gold: #ffc02e66;
+  --c-str: #b50d6e; --c-num: #875300; --c-key: #6d28d9; --c-fn: #1d56cf; --c-com: #6c6191; --c-type: #0c6878;
+}
+[data-theme="apollo"] {
+  /* Sunlight: gold and sky blue on warm cream */
+  --bg: #fffbe9; --surface: #fdf2c8; --raised: #f8e59c; --line: #e3ca6d; --text: #2b2408; --muted: #6b5c25;
+  --main: #7d5700; --link: #0a5f9e; --pop: #b03c08; --warn: #7d5000; --warn-tint: #ffb21f; --bad: #b3201c; --on-accent: #ffffff;
+  --grad: linear-gradient(100deg, #8a5d00, #a5520a 50%, #b83a10);
+  --n-pink: #ff4fb040; --n-purple: #9a6bff45; --n-blue: #4f9dff42; --n-gold: #ffc02e66;
+  --c-str: #a83a08; --c-num: #7d5000; --c-key: #7d5700; --c-fn: #0a5f9e; --c-com: #73642e; --c-type: #2f6640;
+}
+[data-theme="athena"] {
+  /* Marble: olive and bronze on cool stone */
+  --bg: #f5f6f4; --surface: #e9ebe6; --raised: #d8dcd2; --line: #bcc3b3; --text: #20241d; --muted: #5a6153;
+  --main: #4f6118; --link: #31577d; --pop: #8c4a1c; --warn: #7a5200; --warn-tint: #ffb21f; --bad: #a62a2a; --on-accent: #ffffff;
+  --grad: linear-gradient(100deg, #46602c, #5c6420 50%, #86511f);
+  --n-pink: #ff4fb040; --n-purple: #9a6bff45; --n-blue: #4f9dff42; --n-gold: #ffc02e66;
+  --c-str: #8c4a1c; --c-num: #7a5200; --c-key: #4f6118; --c-fn: #31577d; --c-com: #5f6658; --c-type: #5d4486;
+}
+[data-theme="aphrodite"] {
+  /* Seashell: sea green and coral on pale foam */
+  --bg: #f1fbf8; --surface: #dff4ee; --raised: #c6e8df; --line: #9dd0c3; --text: #10302a; --muted: #456b62;
+  --main: #00695c; --link: #97375f; --pop: #b63a22; --warn: #7d5200; --warn-tint: #ffb21f; --bad: #b3202c; --on-accent: #ffffff;
+  --grad: linear-gradient(100deg, #00706a, #17786a 50%, #b04a35);
+  --n-pink: #ff4fb040; --n-purple: #9a6bff45; --n-blue: #4f9dff42; --n-gold: #ffc02e66;
+  --c-str: #b03821; --c-num: #7d5200; --c-key: #00695c; --c-fn: #97375f; --c-com: #507268; --c-type: #2d5a94;
+}
+[data-theme="boreas"] {
+  /* North wind: navy, ice and glacier cyan */
+  --bg: #f3f8fe; --surface: #e2eefb; --raised: #cbdff5; --line: #a3c4e6; --text: #0f2238; --muted: #48617c;
+  --main: #17498f; --link: #00687c; --pop: #5b3fb0; --warn: #7d5200; --warn-tint: #ffb21f; --bad: #b0203c; --on-accent: #ffffff;
+  --grad: linear-gradient(100deg, #17498f, #1a63a8 50%, #0b7285);
+  --n-pink: #ff4fb040; --n-purple: #9a6bff45; --n-blue: #4f9dff42; --n-gold: #ffc02e66;
+  --c-str: #6a35a0; --c-num: #7d5200; --c-key: #17498f; --c-fn: #00687c; --c-com: #546b84; --c-type: #0f6b4d;
+}
+
 #doc { box-sizing: border-box; max-width: 44rem; margin: 0 auto; padding: 0 20px 48px; color: var(--text); font: 400 var(--size)/var(--leading) system-ui, "Roboto", sans-serif; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
 [data-width="narrow"] #doc { max-width: 34rem; padding-inline: 34px; }
 [data-width="wide"] #doc { max-width: none; padding-inline: 16px; }

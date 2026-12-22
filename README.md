@@ -17,7 +17,7 @@ Ogma is named after the Irish god credited with inventing ogham, an alphabet cut
 - Tick a checkbox and the file is updated
 - Contents list, search, and a place marker that remembers where you were in every file
 - Links between files, including `[[wiki links]]`
-- Seven themes (Night, Light, AMOLED, Sepia, Phoenix, Poseidon and Persephone), four fonts, text size (or pinch), spacing and width. Pick one theme for day and one for night, and Ogma follows your phone
+- Sixteen themes, eight dark (Night, AMOLED, Phoenix, Poseidon, Hades, Artemis, Odin, Dionysus) and eight light (Light, Sepia, Persephone, Iris, Apollo, Athena, Aphrodite, Boreas), four fonts, text size (or pinch), spacing and width. Pick one theme for day and one for night, and Ogma follows your phone
 - Reads aloud with any voice on your phone, with speed and pitch, and carries on with the screen off using lock screen controls
 - Drag the handle on the right to move quickly through long files
 - Highlights and notes, kept in the app so your file is never changed

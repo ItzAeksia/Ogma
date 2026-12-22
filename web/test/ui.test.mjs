@@ -356,15 +356,18 @@ test('themes and sheets', async () => {
 test('every theme applies its own colours', async () => {
   const p = await start();
   const seen = new Set();
-  for (const name of ['Night', 'Light', 'AMOLED', 'Sepia', 'Phoenix', 'Poseidon', 'Persephone']) {
-    await openDoc(p, 'tree/setup');
-    await p.getByRole('button', { name: 'Look' }).click();
+  const names = ['Night', 'AMOLED', 'Phoenix', 'Poseidon', 'Hades', 'Artemis', 'Odin', 'Dionysus', 'Light', 'Sepia', 'Persephone', 'Iris', 'Apollo', 'Athena', 'Aphrodite', 'Boreas'];
+  await openDoc(p, 'tree/setup');
+  await p.getByRole('button', { name: 'Look' }).click();
+  await p.getByRole('switch', { name: /Match/ }).click();
+  for (const name of names) {
     await p.getByRole('radio', { name, exact: true }).first().click();
     seen.add(await p.evaluate(() => { const c = getComputedStyle(document.documentElement); return ['--bg', '--main', '--link'].map((k) => c.getPropertyValue(k)).join(); }));
-    await back(p);
-    await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => document.documentElement.dataset.mode), names.indexOf(name) < 8 ? 'dark' : 'light');
+    assert.equal(await p.locator('.themes [aria-checked="true"]').count(), 1);
   }
-  assert.equal(seen.size, 7);
+  await shot(p, '28-themes');
+  assert.equal(seen.size, 16);
 });
 
 test('themes can be changed from Settings with no file open', async () => {
@@ -553,13 +556,19 @@ test('drag handle, and separate day and night themes', async () => {
   await p.evaluate(() => { document.querySelector('#reader').classList.remove('no-bars'); }); await p.waitForTimeout(300);
   await p.getByRole('button', { name: 'Look' }).click();
   await shot(p, '27-look');
-  await p.getByRole('radio', { name: 'Persephone' }).first().click(); await p.getByRole('radiogroup', { name: 'Theme', exact: true }).getByRole('radio', { name: 'Phone', exact: true }).click();
   await p.getByRole('radiogroup', { name: 'When your phone is dark' }).getByRole('radio', { name: 'Poseidon' }).click();
   await p.getByRole('radiogroup', { name: 'When your phone is light' }).getByRole('radio', { name: 'Persephone' }).click();
   const theme = () => p.evaluate(() => document.documentElement.dataset.theme);
   assert.equal(await theme(), 'poseidon');
   await p.evaluate(() => Ogma.event('dark', { on: false }));
   assert.equal(await theme(), 'persephone');
+  await p.evaluate(() => Ogma.event('dark', { on: true }));
+  // Picking a light theme on a dark phone explains itself and can be used straight away.
+  await p.getByRole('radio', { name: 'Iris' }).click();
+  assert.equal(await theme(), 'poseidon');
+  await p.getByRole('button', { name: 'Use it now' }).click();
+  assert.equal(await theme(), 'iris');
+  assert.equal(await p.getByRole('switch', { name: /Match/ }).getAttribute('aria-checked'), 'false');
 });
 
 test('reopens the last file when asked to', async () => {

@@ -2,15 +2,18 @@ import { h, sheet, row, ask, toast, mark } from './dom.js';
 import { lib, defaults, save, putData } from './store.js';
 import { call } from './native.js';
 
-const THEMES = [['system', 'Phone'], ['night', 'Night'], ['light', 'Light'], ['amoled', 'AMOLED'], ['sepia', 'Sepia'], ['phoenix', 'Phoenix'], ['poseidon', 'Poseidon'], ['persephone', 'Persephone']];
-const DARK = ['night', 'amoled', 'phoenix', 'poseidon'];
+const DARK = [['night', 'Night'], ['amoled', 'AMOLED'], ['phoenix', 'Phoenix'], ['poseidon', 'Poseidon'], ['hades', 'Hades'], ['artemis', 'Artemis'], ['odin', 'Odin'], ['dionysus', 'Dionysus']];
+const LIGHT = [['light', 'Light'], ['sepia', 'Sepia'], ['persephone', 'Persephone'], ['iris', 'Iris'], ['apollo', 'Apollo'], ['athena', 'Athena'], ['aphrodite', 'Aphrodite'], ['boreas', 'Boreas']];
+const isDark = (theme) => DARK.some(([id]) => id === theme);
+let phoneIsDark = false;
 const FONTS = [['sans', 'Phone font'], ['serif', 'Literata'], ['legible', 'Atkinson'], ['mono', 'Mono']];
 const WIDTHS = [['narrow', 'Narrow'], ['normal', 'Medium'], ['wide', 'Full']];
 
 export function applyLook(phoneDark) {
+  phoneIsDark = !!phoneDark;
   const S = lib.settings, d = document.documentElement;
   const theme = S.theme === 'system' ? (phoneDark ? S.dark : S.day) : S.theme;
-  const mode = DARK.includes(theme) ? 'dark' : 'light';
+  const mode = isDark(theme) ? 'dark' : 'light';
   Object.assign(d.dataset, { theme, mode, font: S.font, width: S.width, wrap: S.wrap ? 'on' : 'off' });
   d.style.setProperty('--size', `${S.size}px`);
   d.style.setProperty('--leading', S.leading);
@@ -40,12 +43,35 @@ function toggle(name, note, on, onchange) {
 export function lookSheet(changed) {
   const S = lib.settings;
   const set = (k) => (v) => { S[k] = v; changed(); };
-  const some = (dark) => THEMES.filter(([v]) => v !== 'system' && DARK.includes(v) === dark);
-  const auto = h('div', {}, pick('When your phone is light', some(false), S.day, set('day'), 'themes'), pick('When your phone is dark', some(true), S.dark, set('dark'), 'themes'));
-  auto.hidden = S.theme !== 'system';
+  // Matching the phone, each group remembers its own choice. Otherwise one theme is used all the time.
+  const box = h('div');
+  const group = (dark) => {
+    const auto = S.theme === 'system', key = dark ? 'dark' : 'day';
+    const name = auto ? (dark ? 'When your phone is dark' : 'When your phone is light') : (dark ? 'Dark themes' : 'Light themes');
+    const now = auto ? S[key] : S.theme;
+    return h('section', { class: 'opt' }, h('h3', {}, name), h('div', { class: 'pick themes', role: 'radiogroup', 'aria-label': name }, (dark ? DARK : LIGHT).map(([id, label]) =>
+      h('button', { type: 'button', role: 'radio', 'aria-checked': id === now, onclick: () => choose(id, key, label) }, h('span', { class: 'swab', 'aria-hidden': 'true', dataset: { theme: id } }, 'Aa'), label))));
+  };
+  const draw = () => box.replaceChildren(...(phoneIsDark ? [true, false] : [false, true]).map(group));
+  const choose = (id, key, label) => {
+    if (S.theme !== 'system') S.theme = id;
+    else {
+      S[key] = id;
+      if ((key === 'dark') !== phoneIsDark) toast(`${label} will show when your phone is in ${key === 'dark' ? 'dark' : 'light'} mode.`, { label: 'Use it now', run: () => { S.theme = id; changed(); match.setAttribute('aria-checked', 'false'); draw(); } });
+    }
+    changed();
+    draw();
+  };
+  const match = h('button', { type: 'button', class: 'row toggle', role: 'switch', 'aria-checked': S.theme === 'system', onclick: () => {
+    S.theme = S.theme === 'system' ? (phoneIsDark ? S.dark : S.day) : 'system';
+    match.setAttribute('aria-checked', String(S.theme === 'system'));
+    changed();
+    draw();
+  } }, h('span', { class: 'row-text' }, h('b', {}, 'Match my phone'), h('small', {}, 'One theme for dark mode, another for light mode')), h('i'));
+  draw();
   sheet('Look', [
-    pick('Theme', THEMES, S.theme, (v) => { auto.hidden = v !== 'system'; set('theme')(v); }, 'themes'),
-    auto,
+    match,
+    box,
     pick('Font', FONTS, S.font, set('font'), 'fonts'),
     slider('Text size', 12, 32, 1, S.size, (v) => String(v), set('size')),
     slider('Line spacing', 1.2, 2.2, 0.1, S.leading, (v) => v.toFixed(1), set('leading')),
