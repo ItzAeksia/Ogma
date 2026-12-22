@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O, G, M, A in ogham, read from the bottom of the stem up. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="0.62" android:scaleY="0.62" android:translateX="39.12" android:translateY="24.24">
+        <path android:pathData="M24,92V4M15,82h18M15,74h18M9,65L39,53M9,56L39,44M9,41L39,29M15,15h18" android:strokeWidth="6" android:strokeLineCap="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient android:type="linear" android:startX="24" android:startY="92" android:endX="24" android:endY="4">
+                    <item android:offset="0" android:color="#FF4F9DFF" />
+                    <item android:offset="0.5" android:color="#FF9A6BFF" />
+                    <item android:offset="1" android:color="#FFFF4FB0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

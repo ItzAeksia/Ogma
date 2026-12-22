@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+node_modules/
+# Built from web/ by "npm run build"
+/app/src/main/assets/www/
+# Signing keys never belong in here
+*.jks
+*.keystore
+*.p12

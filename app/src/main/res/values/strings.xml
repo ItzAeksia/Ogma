@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ogma</string>
+    <string name="open_with">Read in Ogma</string>
+    <string name="paste">Paste and read</string>
+    <string name="open_file">Open file</string>
+    <string name="widget_name">Favourites</string>
+    <string name="widget_about">Your favourite Markdown files, one tap away</string>
+    <string name="widget_empty">Files you add to favourites show here.</string>
+</resources>

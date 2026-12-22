@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="paste" android:enabled="true" android:icon="@drawable/ic_paste" android:shortcutShortLabel="@string/paste">
+        <intent android:action="io.github.itzaeksia.ogma.OPEN" android:targetPackage="io.github.itzaeksia.ogma" android:targetClass="io.github.itzaeksia.ogma.MainActivity">
+            <extra android:name="do" android:value="paste" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="open" android:enabled="true" android:icon="@drawable/ic_open" android:shortcutShortLabel="@string/open_file">
+        <intent android:action="io.github.itzaeksia.ogma.OPEN" android:targetPackage="io.github.itzaeksia.ogma" android:targetClass="io.github.itzaeksia.ogma.MainActivity">
+            <extra android:name="do" android:value="open" />
+        </intent>
+    </shortcut>
+</shortcuts>

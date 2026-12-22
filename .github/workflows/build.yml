@@ -1,0 +1,84 @@
+# Builds the app. It only ever runs when started by hand from the Actions tab,
+# so pushing code never uses build minutes.
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the APK as a GitHub release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the signing secrets are set
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::The $name secret is missing. Add it under Settings > Secrets and variables > Actions."; exit 1; fi
+          done
+          # Phones can add spaces or line breaks when pasting; base64 doesn't use them.
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/ogma.p12"
+          keytool -list -keystore "$RUNNER_TEMP/ogma.p12" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build and test the interface
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Build the app
+        env:
+          OGMA_KEYSTORE: ${{ runner.temp }}/ogma.p12
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          mv app/build/outputs/apk/release/app-release.apk "Ogma-$version.apk"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Ogma-${{ env.VERSION }}
+          path: Ogma-*.apk
+
+      - name: Publish the release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v$VERSION" > /dev/null 2>&1 || gh release create "v$VERSION" --title "Ogma $VERSION" --generate-notes
+          gh release upload "v$VERSION" "Ogma-$VERSION.apk" --clobber

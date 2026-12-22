@@ -1,0 +1,17 @@
+import hljs from 'highlight.js/lib/common';
+import dart from 'highlight.js/lib/languages/dart';
+import docker from 'highlight.js/lib/languages/dockerfile';
+import gradle from 'highlight.js/lib/languages/gradle';
+import groovy from 'highlight.js/lib/languages/groovy';
+import haskell from 'highlight.js/lib/languages/haskell';
+import latex from 'highlight.js/lib/languages/latex';
+import nginx from 'highlight.js/lib/languages/nginx';
+import powershell from 'highlight.js/lib/languages/powershell';
+import properties from 'highlight.js/lib/languages/properties';
+import scala from 'highlight.js/lib/languages/scala';
+import gdscript from './gdscript.js';
+import http from 'highlight.js/lib/languages/http';
+for (const [n, l] of Object.entries({ dart, dockerfile: docker, gradle, groovy, haskell, latex, nginx, powershell, properties, scala, gdscript, http })) hljs.registerLanguage(n, l);
+hljs.registerAliases(['jsonc', 'json5'], { languageName: 'json' });
+hljs.registerAliases(['svelte', 'vue', 'astro'], { languageName: 'xml' });
+export default hljs;
