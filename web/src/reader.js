@@ -107,8 +107,8 @@ function drawDiagram(el, me) {
         mermaid.initialize({
           startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: 'base', fontFamily: 'system-ui, sans-serif',
           themeVariables: {
-            darkMode: dark, background: v('--surface'), primaryColor: v('--raised'), primaryTextColor: v('--text'), primaryBorderColor: v('--purple'),
-            secondaryColor: v('--surface'), tertiaryColor: v('--surface'), lineColor: v('--blue'), textColor: v('--text'), noteBkgColor: v('--raised'), noteTextColor: v('--text'), noteBorderColor: v('--pink'),
+            darkMode: dark, background: v('--surface'), primaryColor: v('--raised'), primaryTextColor: v('--text'), primaryBorderColor: v('--main'),
+            secondaryColor: v('--surface'), tertiaryColor: v('--surface'), lineColor: v('--link'), textColor: v('--text'), noteBkgColor: v('--raised'), noteTextColor: v('--text'), noteBorderColor: v('--pop'),
           },
         });
       }

@@ -49,7 +49,7 @@ export function mark() {
   s.setAttribute('viewBox', '0 0 48 96');
   s.setAttribute('class', 'ogham');
   s.setAttribute('aria-hidden', 'true');
-  s.innerHTML = '<defs><linearGradient id="og" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#4f9dff"/><stop offset=".5" stop-color="#9a6bff"/><stop offset="1" stop-color="#ff4fb0"/></linearGradient></defs>'
+  s.innerHTML = '<defs><linearGradient id="og" x1="0" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:var(--link)"/><stop offset=".5" style="stop-color:var(--main)"/><stop offset="1" style="stop-color:var(--pop)"/></linearGradient></defs>'
     + '<path stroke="url(#og)" d="M24 92V4M15 82h18M15 74h18M9 65L39 53M9 56L39 44M9 41L39 29M15 15h18"/>';
   return s;
 }
