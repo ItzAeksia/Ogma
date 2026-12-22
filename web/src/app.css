@@ -1,4 +1,4 @@
-:root { --in-top: 0px; --in-bottom: 0px; --in-left: 0px; --in-right: 0px; --bar: 56px; --dock: 60px; --grad: linear-gradient(100deg, #3f7df0, #7f4ff0 50%, #d9308f); color-scheme: dark; }
+:root { --in-top: 0px; --in-bottom: 0px; --in-left: 0px; --in-right: 0px; --bar: 56px; --dock: 60px; color-scheme: dark; }
 [data-mode="light"] { color-scheme: light; }
 * { -webkit-tap-highlight-color: transparent; }
 html { background: var(--bg); }
