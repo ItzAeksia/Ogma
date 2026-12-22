@@ -17,7 +17,7 @@ Ogma is named after the Irish god credited with inventing ogham, an alphabet cut
 - Tick a checkbox and the file is updated
 - Contents list, search, and a place marker that remembers where you were in every file
 - Links between files, including `[[wiki links]]`
-- Night, light, AMOLED and sepia themes, four fonts, text size (or pinch), spacing and width
+- Seven themes (Night, Light, AMOLED, Sepia, Phoenix, Poseidon and Persephone), four fonts, text size (or pinch), spacing and width
 - Reads aloud with your phone's own voice
 - Highlights and notes, kept in the app so your file is never changed
 - Tidies broken tables, headings and unclosed code on screen, without touching the file

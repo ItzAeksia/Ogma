@@ -40,6 +40,31 @@
   --c-str: #98301f; --c-num: #7d4e00; --c-key: #35603c; --c-fn: #85430d; --c-com: #6f5c44; --c-type: #1f5f66;
 }
 
+[data-theme="phoenix"] {
+  /* Fire: ember orange, gold and flame red on warm charcoal */
+  --bg: #17100d; --surface: #231814; --raised: #35241d; --line: #4c352b; --text: #f8ece4; --muted: #c0a698;
+  --main: #ff9447; --link: #ffc65c; --pop: #ff6f5e; --warn: #ffd66b; --bad: #ff7d7d; --on-accent: #1f0d03;
+  --grad: linear-gradient(100deg, #a8620a, #c2410c 50%, #a81c2c);
+  --n-pink: #ff4fb052; --n-purple: #9a6bff66; --n-blue: #4f9dff5c; --n-gold: #ffc44a4d;
+  --c-str: #ffc65c; --c-num: #ff8a7a; --c-key: #ff9447; --c-fn: #ffdf9e; --c-com: #a38b7e; --c-type: #f2a7b5;
+}
+[data-theme="poseidon"] {
+  /* Deep sea: aqua, sand and coral on midnight navy */
+  --bg: #061824; --surface: #0b2433; --raised: #133549; --line: #1f4a62; --text: #e6f3f7; --muted: #94b6c5;
+  --main: #3ad6cf; --link: #ecd08f; --pop: #ff9078; --warn: #ffcf70; --bad: #ff8585; --on-accent: #001a1c;
+  --grad: linear-gradient(100deg, #0b5f9e, #077380 50%, #0b735c);
+  --n-pink: #ff4fb052; --n-purple: #9a6bff66; --n-blue: #4f9dff66; --n-gold: #ffc44a4d;
+  --c-str: #ff9f8a; --c-num: #ecd08f; --c-key: #3ad6cf; --c-fn: #7cc4ff; --c-com: #7f9fae; --c-type: #a5e8c0;
+}
+[data-theme="persephone"] {
+  /* Spring: pomegranate, leaf green and blossom on pale petal */
+  --bg: #fff6f7; --surface: #fde9ec; --raised: #f9d7dd; --line: #ecbcc6; --text: #33161f; --muted: #7a525e;
+  --main: #a8174a; --link: #2f6b3a; --pop: #b8430f; --warn: #855000; --warn-tint: #ffb21f; --bad: #b3141f; --on-accent: #fff;
+  --grad: linear-gradient(100deg, #8c1d5c, #b01a4b 50%, #b9432a);
+  --n-pink: #ff4fb045; --n-purple: #9a6bff45; --n-blue: #4f9dff42; --n-gold: #ffc02e66;
+  --c-str: #a13c0e; --c-num: #855000; --c-key: #a8174a; --c-fn: #2f6b3a; --c-com: #82596a; --c-type: #6b3a91;
+}
+
 #doc { box-sizing: border-box; max-width: 44rem; margin: 0 auto; padding: 0 20px 48px; color: var(--text); font: 400 var(--size)/var(--leading) system-ui, "Roboto", sans-serif; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
 [data-width="narrow"] #doc { max-width: 34rem; padding-inline: 34px; }
 [data-width="wide"] #doc { max-width: none; padding-inline: 16px; }

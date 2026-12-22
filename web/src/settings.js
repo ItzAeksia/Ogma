@@ -2,14 +2,15 @@ import { h, sheet, row, ask, toast, mark } from './dom.js';
 import { lib, defaults, save, putData } from './store.js';
 import { call } from './native.js';
 
-const THEMES = [['system', 'Phone'], ['night', 'Night'], ['light', 'Light'], ['amoled', 'AMOLED'], ['sepia', 'Sepia']];
+const THEMES = [['system', 'Phone'], ['night', 'Night'], ['light', 'Light'], ['amoled', 'AMOLED'], ['sepia', 'Sepia'], ['phoenix', 'Phoenix'], ['poseidon', 'Poseidon'], ['persephone', 'Persephone']];
+const DARK = ['night', 'amoled', 'phoenix', 'poseidon'];
 const FONTS = [['sans', 'Phone font'], ['serif', 'Literata'], ['legible', 'Atkinson'], ['mono', 'Mono']];
 const WIDTHS = [['narrow', 'Narrow'], ['normal', 'Medium'], ['wide', 'Full']];
 
 export function applyLook(phoneDark) {
   const S = lib.settings, d = document.documentElement;
   const theme = S.theme === 'system' ? (phoneDark ? 'night' : 'light') : S.theme;
-  const mode = theme === 'night' || theme === 'amoled' ? 'dark' : 'light';
+  const mode = DARK.includes(theme) ? 'dark' : 'light';
   Object.assign(d.dataset, { theme, mode, font: S.font, width: S.width, wrap: S.wrap ? 'on' : 'off' });
   d.style.setProperty('--size', `${S.size}px`);
   d.style.setProperty('--leading', S.leading);

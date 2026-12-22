@@ -344,6 +344,20 @@ test('themes and sheets', async () => {
   assert.deepEqual(p.errors, []);
 });
 
+test('every theme applies its own colours', async () => {
+  const p = await start();
+  const seen = new Set();
+  for (const name of ['Night', 'Light', 'AMOLED', 'Sepia', 'Phoenix', 'Poseidon', 'Persephone']) {
+    await openDoc(p, 'tree/setup');
+    await p.getByRole('button', { name: 'Look' }).click();
+    await p.getByRole('radio', { name, exact: true }).click();
+    seen.add(await p.evaluate(() => { const c = getComputedStyle(document.documentElement); return ['--bg', '--main', '--link'].map((k) => c.getPropertyValue(k)).join(); }));
+    await back(p);
+    await p.waitForTimeout(300);
+  }
+  assert.equal(seen.size, 7);
+});
+
 test('nothing spills off the side', async () => {
   const p = await start();
   await openDoc(p);
