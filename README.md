@@ -8,7 +8,7 @@ A Markdown reader and editor for Android. No ads, no accounts, no tracking.
 
 Ogma is named after the Irish god credited with inventing ogham, an alphabet cut as strokes along a line. The icon spells O, G, M, A in it, and the strokes on the edge of each page mark its headings.
 
-> **Status:** the code for 1.0.0 is written, but it hasn't been built or run on a phone yet. The first APK will appear under Releases.
+> **Status:** 1.0.0 is the first release and is still being tested on real phones. Get the APK from [Releases](https://github.com/ItzAeksia/Ogma/releases).
 
 ## Reading
 
